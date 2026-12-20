@@ -1,5 +1,6 @@
 {
   "name": "Brawler",
+  "sprite": "brawler",
   "color": "#e5484d",
   "width": 28,
   "height": 64,

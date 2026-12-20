@@ -17,12 +17,17 @@ import { FLOOR_Y, ROUNDS_TO_WIN, STAGE_HEIGHT, STAGE_WIDTH, TICK_RATE } from '..
 import { Button } from '../sim/input';
 import { createMatch, stepMatch, type Match } from '../sim/match';
 import type { CombatEvent } from '../sim/types';
+import { pickFrame, type SpriteMeta } from './sprites';
 import type { GameMode } from './TitleScene';
 import { SCALE, VIEW_HEIGHT, VIEW_WIDTH, textStyle } from './view';
 
 const STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;
 const color = (hex: string): number => parseInt(hex.slice(1), 16);
+
+/** The extra data tools/pixel writes into each atlas (origin and animations). */
+const spriteMeta = (texture: Phaser.Textures.Texture): SpriteMeta =>
+  (texture.customData as { meta: SpriteMeta }).meta;
 
 interface Spark {
   x: number;
@@ -38,7 +43,12 @@ interface Spark {
 export class FightScene extends Phaser.Scene {
   private match!: Match;
   private sources!: [InputSource, InputSource];
+  /** Stage background, drawn behind the fighters. */
+  private stageGfx!: Phaser.GameObjects.Graphics;
+  /** Effects, debug boxes and the HUD, drawn in front of the fighters. */
   private gfx!: Phaser.GameObjects.Graphics;
+  /** One sprite per fighter, or null when that character has no sprite atlas. */
+  private sprites: [Phaser.GameObjects.Sprite | null, Phaser.GameObjects.Sprite | null] = [null, null];
   private timerText!: Phaser.GameObjects.Text;
   private banner!: Phaser.GameObjects.Text;
   private accumulator = 0;
@@ -51,6 +61,15 @@ export class FightScene extends Phaser.Scene {
 
   constructor() {
     super('fight');
+  }
+
+  preload(): void {
+    // Sprite atlases are exported by tools/pixel (npm run art:export).
+    for (const c of Object.values(characters)) {
+      if (c.sprite && !this.textures.exists(c.sprite)) {
+        this.load.atlas(c.sprite, `assets/sprites/${c.sprite}.png`, `assets/sprites/${c.sprite}.json`);
+      }
+    }
   }
 
   create(data: { mode?: GameMode }): void {
@@ -69,6 +88,8 @@ export class FightScene extends Phaser.Scene {
       this.sources = [p1, () => cpu(this.match, 1)];
     }
 
+    this.stageGfx = this.add.graphics();
+    this.sprites = [this.makeSprite(0), this.makeSprite(1)];
     this.gfx = this.add.graphics();
     const cx = VIEW_WIDTH / 2;
     this.timerText = this.add.text(cx, 14 * SCALE, '', textStyle(36)).setOrigin(0.5);
@@ -92,6 +113,15 @@ export class FightScene extends Phaser.Scene {
       this.sparks = this.sparks.filter((s) => s.life > 0);
     }
     this.draw();
+  }
+
+  private makeSprite(i: 0 | 1): Phaser.GameObjects.Sprite | null {
+    const key = this.match.chars[i].sprite;
+    if (!key || !this.textures.exists(key)) return null;
+    const texture = this.textures.get(key);
+    texture.setFilter(Phaser.Textures.FilterMode.NEAREST); // keep pixels crisp when scaled up
+    const meta = spriteMeta(texture);
+    return this.add.sprite(0, 0, key).setScale(SCALE).setOrigin(meta.origin.x, meta.origin.y);
   }
 
   private handleMetaKeys(): void {
@@ -118,9 +148,9 @@ export class FightScene extends Phaser.Scene {
     }
   }
 
-  private rect(r: Rect, fill: number, alpha = 1): void {
-    this.gfx.fillStyle(fill, alpha);
-    this.gfx.fillRect(r.x * SCALE, r.y * SCALE, r.w * SCALE, r.h * SCALE);
+  private rect(r: Rect, fill: number, alpha = 1, target = this.gfx): void {
+    target.fillStyle(fill, alpha);
+    target.fillRect(r.x * SCALE, r.y * SCALE, r.w * SCALE, r.h * SCALE);
   }
 
   private draw(): void {
@@ -129,26 +159,39 @@ export class FightScene extends Phaser.Scene {
     g.clear();
 
     // Stage.
-    this.rect({ x: 0, y: 0, w: STAGE_WIDTH, h: STAGE_HEIGHT }, 0x1b2030);
-    this.rect({ x: 0, y: FLOOR_Y, w: STAGE_WIDTH, h: STAGE_HEIGHT - FLOOR_Y }, 0x2c3347);
+    this.stageGfx.clear();
+    this.rect({ x: 0, y: 0, w: STAGE_WIDTH, h: STAGE_HEIGHT }, 0x1b2030, 1, this.stageGfx);
+    this.rect({ x: 0, y: FLOOR_Y, w: STAGE_WIDTH, h: STAGE_HEIGHT - FLOOR_Y }, 0x2c3347, 1, this.stageGfx);
 
-    // Fighters. Replace these rectangles with sprites keyed on f.state / f.stateFrame.
     for (const i of [0, 1] as const) {
       const f = m.fighters[i];
       const c = m.chars[i];
       const body = hurtbox(f, c);
       const flash = f.state === 'hitstun' && f.stateFrame < 4;
-      const tint = flash ? 0xffffff : f.state === 'blockstun' ? 0x8899aa : color(c.color);
-      if (f.state === 'ko') {
-        this.rect({ x: f.x - c.height / 2, y: f.y - c.width, w: c.height, h: c.width }, tint, 0.8);
-      } else {
-        this.rect(body, tint);
-        // Eye, to show facing.
-        this.rect({ x: f.x + f.facing * (c.width / 2 - 6) - 2, y: body.y + 10, w: 4, h: 4 }, 0x000000);
-      }
       const move = activeMove(f, c);
-      if (move) this.rect(hitboxRect(f, move.hitbox), 0xffffff, 0.9);
-      else if (f.state === 'attack' && f.move) this.rect(hitboxRect(f, c.moves[f.move].hitbox), 0xffffff, 0.25);
+      const sprite = this.sprites[i];
+
+      if (sprite) {
+        const meta = spriteMeta(sprite.texture);
+        const frame = pickFrame(f, c, meta.animations);
+        if (frame) sprite.setFrame(frame);
+        // Sprites are drawn facing right; mirror them when facing left.
+        sprite.setPosition(f.x * SCALE, f.y * SCALE).setFlipX(f.facing === -1);
+        sprite.setOrigin(f.facing === -1 ? 1 - meta.origin.x : meta.origin.x, meta.origin.y);
+        if (flash) sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        else sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+      } else {
+        // No sprite atlas for this character: draw a placeholder rectangle.
+        const tint = flash ? 0xffffff : f.state === 'blockstun' ? 0x8899aa : color(c.color);
+        if (f.state === 'ko') {
+          this.rect({ x: f.x - c.height / 2, y: f.y - c.width, w: c.height, h: c.width }, tint, 0.8);
+        } else {
+          this.rect(body, tint);
+          this.rect({ x: f.x + f.facing * (c.width / 2 - 6) - 2, y: body.y + 10, w: 4, h: 4 }, 0x000000);
+        }
+        if (move) this.rect(hitboxRect(f, move.hitbox), 0xffffff, 0.9);
+        else if (f.state === 'attack' && f.move) this.rect(hitboxRect(f, c.moves[f.move].hitbox), 0xffffff, 0.25);
+      }
 
       if (this.showBoxes) {
         g.lineStyle(2, 0x00ff88, 1);

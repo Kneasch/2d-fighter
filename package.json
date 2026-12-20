@@ -24,7 +24,10 @@
     "open:android": "cap open android",
     "open:ios": "npm run build && cap sync ios && cap open ios",
     "doctor": "tauri info && cap doctor",
-    "icons": "tauri icon assets/icon-only.png && npx -y @capacitor/assets generate --android --ios --iconBackgroundColor \"#1b2030\" --iconBackgroundColorDark \"#1b2030\" --splashBackgroundColor \"#111111\" --splashBackgroundColorDark \"#111111\""
+    "icons": "tauri icon assets/icon-only.png && npx -y @capacitor/assets generate --android --ios --iconBackgroundColor \"#1b2030\" --iconBackgroundColorDark \"#1b2030\" --splashBackgroundColor \"#111111\" --splashBackgroundColorDark \"#111111\"",
+    "pixel": "node tools/pixel/pixel.mjs",
+    "art:export": "node tools/pixel/pixel.mjs export",
+    "art:check": "node tools/pixel/pixel.mjs validate && node tools/pixel/pixel.mjs export --check"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

@@ -32,6 +32,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run art:check
       - run: npm run build:web
       - uses: actions/upload-artifact@v7
         with: { name: web, path: dist, retention-days: 14 }

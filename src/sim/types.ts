@@ -24,6 +24,8 @@ export type MoveName = 'light' | 'heavy';
 /** Everything that defines a character. Lives in src/data/characters/*.json. */
 export interface CharacterData {
   name: string;
+  /** Sprite atlas in public/assets/sprites (made with tools/pixel). Without one, a rectangle is drawn. */
+  sprite?: string;
   color: string;
   width: number;
   height: number;

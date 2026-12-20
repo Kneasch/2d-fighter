@@ -1,5 +1,6 @@
 {
   "name": "Striker",
+  "sprite": "striker",
   "color": "#3e63dd",
   "width": 24,
   "height": 68,
