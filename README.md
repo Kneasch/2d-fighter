@@ -148,7 +148,7 @@ npm run pixel -- help
 
 | Command | What it does |
 |---|---|
-| `npm run pixel -- generate fighter ninja --color "#30a46c"` | Draw a complete fighter with all eight animations. |
+| `npm run pixel -- generate fighter ninja --color "#2fc27a"` | Draw a complete 64x64 chibi fighter with all eight animations. |
 | `npm run pixel -- preview ninja` | Write a labelled sheet of every frame to `art/.preview/ninja.png`. |
 | `npm run pixel -- preview ninja --gif walk` | Write an animated GIF of one animation. |
 | `npm run pixel -- pose ninja heavy_1 --pose '{"legF":[100,100]}'` | Re-draw a frame from skeleton angles. |

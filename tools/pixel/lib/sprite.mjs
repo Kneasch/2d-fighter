@@ -34,9 +34,11 @@ export function createSprite(name, width, height, palette = { [EMPTY]: null, o: 
 }
 
 /** Problems in a raw (as-stored) sprite object. An empty array means it is valid. */
-export function checkSprite(raw) {
+export function checkSprite(raw, file) {
   const problems = [];
   const bad = (msg) => problems.push(msg);
+  // Exports are named after `name`, so it must match the file or two sprites could overwrite each other's atlas.
+  if (file && raw.name !== path.basename(file, EXT)) bad(`"name" is "${raw.name}" but the file is ${path.basename(file)}; they must match`);
   if (raw.format !== 1) bad(`"format" must be 1`);
   const [w, h] = Array.isArray(raw.size) ? raw.size : [];
   if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) return [...problems, `"size" must be [width, height]`];
@@ -70,7 +72,7 @@ export function checkSprite(raw) {
 export function loadSprite(file) {
   if (!fs.existsSync(file)) throw new Error(`sprite not found: ${file}`);
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const problems = checkSprite(raw);
+  const problems = checkSprite(raw, file);
   if (problems.length) throw new Error(`${file} is invalid:\n  - ${problems.join('\n  - ')}`);
   const [w, h] = raw.size;
   const frames = {};
@@ -124,7 +126,7 @@ export function stringify(value, indent = '', key = '') {
 
 export function saveSprite(file, sprite) {
   const raw = toRaw(sprite);
-  const problems = checkSprite(raw);
+  const problems = checkSprite(raw, file);
   if (problems.length) throw new Error(`refusing to save an invalid sprite:\n  - ${problems.join('\n  - ')}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, stringify(raw) + '\n');

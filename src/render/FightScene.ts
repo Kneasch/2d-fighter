@@ -121,7 +121,8 @@ export class FightScene extends Phaser.Scene {
     const texture = this.textures.get(key);
     texture.setFilter(Phaser.Textures.FilterMode.NEAREST); // keep pixels crisp when scaled up
     const meta = spriteMeta(texture);
-    return this.add.sprite(0, 0, key).setScale(SCALE).setOrigin(meta.origin.x, meta.origin.y);
+    // Atlases exported at a higher --scale have more pixels per stage unit; shrink them back to stage size.
+    return this.add.sprite(0, 0, key).setScale(SCALE / Number(meta.scale ?? 1)).setOrigin(meta.origin.x, meta.origin.y);
   }
 
   private handleMetaKeys(): void {

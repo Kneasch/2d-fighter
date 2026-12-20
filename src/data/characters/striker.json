@@ -1,9 +1,9 @@
 {
   "name": "Striker",
   "sprite": "striker",
-  "color": "#3e63dd",
-  "width": 24,
-  "height": 68,
+  "color": "#4d7cff",
+  "width": 22,
+  "height": 45,
   "walkSpeed": 2.4,
   "jumpVelocity": 8,
   "gravity": 0.42,
@@ -12,12 +12,12 @@
     "light": {
       "startup": 3, "active": 3, "recovery": 7,
       "damage": 5, "hitstun": 13, "blockstun": 7, "knockback": 2,
-      "hitbox": { "x": 8, "y": -56, "w": 34, "h": 10 }
+      "hitbox": { "x": 10, "y": -27, "w": 13, "h": 10 }
     },
     "heavy": {
       "startup": 9, "active": 4, "recovery": 16,
       "damage": 12, "hitstun": 20, "blockstun": 11, "knockback": 4.5,
-      "hitbox": { "x": 8, "y": -30, "w": 44, "h": 14 }
+      "hitbox": { "x": 8, "y": -27, "w": 14, "h": 13 }
     }
   }
 }

@@ -8,24 +8,42 @@
 //   head   extra head tilt on top of the lean
 //   armF / legF   the limbs nearest the camera;  armB / legB   the far-side limbs (drawn darker)
 //   x, y   shift the whole body forward / up, in pixels
+//   face   expression: "normal", "shout" (attacking), "hurt" or "ko"
 //
 // The body is always placed so its lowest point rests on the ground line (the sprite's anchor row).
 import { EMPTY } from './sprite.mjs';
 
-export const DEFAULT_POSE = { x: 0, y: 0, lean: 0, head: 0, armF: [0, 0], armB: [0, 0], legF: [0, 0], legB: [0, 0] };
+export const DEFAULT_POSE = { x: 0, y: 0, lean: 0, head: 0, armF: [0, 0], armB: [0, 0], legF: [0, 0], legB: [0, 0], face: 'normal' };
+export const FACES = ['normal', 'shout', 'hurt', 'ko'];
+export const PROPORTIONS = ['chibi', 'classic'];
+export const HAIR_STYLES = ['short', 'spiky', 'headband', 'bald'];
 
-/** Body measurements in pixels for a character `height` pixels tall. `bulk` scales the thickness. */
-export function makeBody({ height = 64, bulk = 1, hair = 'short' } = {}) {
-  const k = height / 64;
+/**
+ * Body measurements in pixels for a character about `height` pixels tall.
+ * `proportions`: "chibi" (big head, stubby limbs) or "classic" (realistic). `bulk` scales the thickness.
+ */
+export function makeBody({ height = 48, bulk = 1, hair = 'short', proportions = 'chibi' } = {}) {
+  if (!PROPORTIONS.includes(proportions)) throw new Error(`proportions must be one of ${PROPORTIONS.join(', ')}`);
+  if (!HAIR_STYLES.includes(hair)) throw new Error(`hair style must be one of ${HAIR_STYLES.join(', ')}`);
+  const chibi = proportions === 'chibi';
+  // Calibrated so a neutral standing pose is about `height` pixels tall.
+  const k = height / (chibi ? 44 : 64);
   const len = (n) => Math.round(n * k * 2) / 2;
   const thick = (n) => Math.max(2, Math.round(n * Math.sqrt(k) * bulk));
-  return {
-    legUpper: len(14), legLower: len(15), torso: len(19), neck: len(1),
-    headW: thick(11), headH: len(12),
-    armUpper: len(10), armLower: len(10),
-    legThick: thick(6), armThick: thick(5), torsoThick: thick(12),
-    hair, // 'short' | 'headband' | 'bald'
-  };
+  const sizes = chibi
+    ? {
+        legUpper: len(6), legLower: len(6), torso: len(10), neck: len(-1.5),
+        headW: len(21), headH: len(19),
+        armUpper: len(6), armLower: len(6),
+        legThick: thick(7), armThick: thick(5), torsoThick: thick(13),
+      }
+    : {
+        legUpper: len(14), legLower: len(15), torso: len(19), neck: len(1),
+        headW: thick(11), headH: len(12),
+        armUpper: len(10), armLower: len(10),
+        legThick: thick(6), armThick: thick(5), torsoThick: thick(12),
+      };
+  return { ...sizes, proportions, hair };
 }
 
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -35,13 +53,29 @@ const add = (p, d, len) => [p[0] + d[0] * len, p[1] + d[1] * len];
 
 export const mergePose = (base, patch) => ({ ...DEFAULT_POSE, ...base, ...patch });
 
+/** Throw a readable error unless `patch` is a valid (partial) pose. Returns it unchanged. */
+export function checkPose(patch, where = 'pose') {
+  const fail = (msg) => { const e = new Error(`${where}: ${msg}`); e.name = 'UserError'; throw e; };
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) fail('must be a JSON object like {"lean":10,"armF":[90,90]}');
+  for (const [key, value] of Object.entries(patch)) {
+    if (!(key in DEFAULT_POSE)) fail(`unknown key "${key}" (keys: ${Object.keys(DEFAULT_POSE).join(', ')})`);
+    if (key === 'face') {
+      if (!FACES.includes(value)) fail(`"face" must be one of ${FACES.map((f) => `"${f}"`).join(', ')}`);
+    } else if (Array.isArray(DEFAULT_POSE[key])) {
+      if (!Array.isArray(value) || value.length !== 2 || !value.every(Number.isFinite)) fail(`"${key}" must be [upper, lower] angles, e.g. [90, 90]`);
+    } else if (!Number.isFinite(value)) fail(`"${key}" must be a number`);
+  }
+  return patch;
+}
+
 /** Blend two poses; t = 0 gives `a`, t = 1 gives `b`. */
 export function lerpPose(a, b, t) {
   const mix = (x, y) => Math.round((x + (y - x) * t) * 10) / 10;
   const out = {};
   for (const key of Object.keys(DEFAULT_POSE)) {
     const x = a[key] ?? DEFAULT_POSE[key], y = b[key] ?? DEFAULT_POSE[key];
-    out[key] = Array.isArray(x) ? x.map((v, i) => mix(v, y[i])) : mix(x, y);
+    if (typeof x === 'string') out[key] = t < 0.5 ? x : y; // e.g. the face switches halfway
+    else out[key] = Array.isArray(x) ? x.map((v, i) => mix(v, y[i])) : mix(x, y);
   }
   return out;
 }
@@ -82,9 +116,11 @@ export function solve(poseIn, body) {
 
 /**
  * Draw a pose. Returns the frame as rows of palette characters.
- * Palette characters used: o outline, s/S skin, t/T top, b/B bottoms, f shoes, h hair, e eye, a accent.
+ * Palette characters used: o outline, s/S skin, t/T top, b/B bottoms, f shoes, h hair, e eye, w eye shine,
+ * p blush, a accent.
  */
-export function renderPose(pose, body, [width, height], [anchorX, anchorY]) {
+export function renderPose(poseIn, body, [width, height], [anchorX, anchorY]) {
+  const pose = mergePose({}, poseIn);
   const j = solve(pose, body);
   const canvas = Array.from({ length: height }, () => Array(width).fill(EMPTY));
   // Body space → canvas space (continuous; pixel (i, j) covers i..i+1, j..j+1).
@@ -121,7 +157,7 @@ export function renderPose(pose, body, [width, height], [anchorX, anchorY]) {
     const layer = newLayer();
     capsule(layer, limb.from, limb.mid, body.armThick, sleeve);
     capsule(layer, limb.mid, limb.end, body.armThick - 1, skin);
-    disc(layer, cv(limb.end), body.armThick / 2 + 0.3, skin); // fist
+    disc(layer, cv(limb.end), body.armThick / 2 + (body.proportions === 'chibi' ? 1 : 0.3), skin); // fist
     stamp(layer);
   };
   const leg = (limb, cloth) => {
@@ -129,7 +165,8 @@ export function renderPose(pose, body, [width, height], [anchorX, anchorY]) {
     capsule(layer, limb.from, limb.mid, body.legThick, cloth);
     capsule(layer, limb.mid, limb.end, body.legThick - 1, cloth);
     // The foot points 90 degrees "forward" of the shin.
-    capsule(layer, limb.end, add(limb.end, limbDir(limb.lower + 90), body.legThick * 0.6), body.legThick - 1, 'f');
+    const chibi = body.proportions === 'chibi';
+    capsule(layer, limb.end, add(limb.end, limbDir(limb.lower + 90), body.legThick * (chibi ? 0.55 : 0.6)), body.legThick - (chibi ? 0 : 1), 'f');
     stamp(layer);
   };
   const torso = () => {
@@ -143,25 +180,81 @@ export function renderPose(pose, body, [width, height], [anchorX, anchorY]) {
     const [cx, cy] = cv(j.head);
     const upAxis = j.headUp, fwdAxis = [upAxis[1], -upAxis[0]];
     const rw = body.headW / 2, rh = body.headH / 2;
-    for (let y = Math.floor(cy - rh - 2); y <= Math.ceil(cy + rh + 2); y++) {
-      for (let x = Math.floor(cx - rw - 2); x <= Math.ceil(cx + rw + 2); x++) {
+    const chibi = body.proportions === 'chibi';
+    // Head-space coordinates of a canvas pixel: u towards the top of the head, v towards the face.
+    const local = (x, y) => {
+      const dx = x + 0.5 - cx, dy = -(y + 0.5 - cy);
+      return [dx * upAxis[0] + dy * upAxis[1], dx * fwdAxis[0] + dy * fwdAxis[1]];
+    };
+    const reach = Math.ceil(Math.max(rw, rh) + 4);
+    for (let y = Math.floor(cy - reach); y <= Math.ceil(cy + reach); y++) {
+      for (let x = Math.floor(cx - reach); x <= Math.ceil(cx + reach); x++) {
         if (x < 0 || y < 0 || x >= width || y >= height) continue;
-        const dx = x + 0.5 - cx, dy = -(y + 0.5 - cy);
-        const u = dx * upAxis[0] + dy * upAxis[1]; // towards the top of the head
-        const v = dx * fwdAxis[0] + dy * fwdAxis[1]; // towards the face
-        if ((v / rw) ** 2 + (u / rh) ** 2 > 1) continue;
+        const [u, v] = local(x, y);
+        // Chibi heads are a rounded square, classic heads an ellipse.
+        const p = chibi ? 3 : 2;
+        const inside = Math.abs(v / rw) ** p + Math.abs(u / rh) ** p <= 1;
+        // Spiky hair: four triangular spikes swept back over the top of the head.
+        let spike = false;
+        if (body.hair === 'spiky' && u > rh * 0.5) {
+          const sweep = v + (u - rh * 0.5) * 0.7; // lean the spikes backwards
+          const along = (sweep + rw * 0.95) / (rw * 1.7); // 0..1 across the top, back to front
+          const tall = rh * 0.32 + 2;
+          const frac = (along * 4) % 1;
+          spike = along >= 0 && along <= 1 && u - rh * 0.6 < tall * (1 - Math.abs(frac - 0.5) * 2);
+        }
+        if (!inside && !spike) continue;
         let c = 's';
-        if (body.hair === 'short' && (u > rh * 0.45 || (v < -rw * 0.45 && u > -rh * 0.3))) c = 'h';
-        if (body.hair === 'headband') {
-          if (u > rh * 0.6) c = 'h';
-          else if (u > rh * 0.25) c = 'a';
+        if (body.hair === 'short' || body.hair === 'spiky') {
+          // Cap of hair, a fringe that dips over the forehead, and the back of the head.
+          const fringe = u > rh * (0.28 + 0.12 * Math.sin(v * 1.3)) && v > -rw * 0.2;
+          if (u > rh * 0.45 || fringe || (v < -rw * 0.35 && u > -rh * 0.45) || spike) c = 'h';
+        } else if (body.hair === 'headband') {
+          if (u > rh * 0.62 || (v < -rw * 0.4 && u > -rh * 0.3)) c = 'h';
+          else if (u > rh * 0.3) c = 'a';
         }
         layer[y][x] = c;
       }
     }
-    const eye = cv(add(add(j.head, fwdAxis, rw * 0.5), upAxis, rh * 0.05));
-    const ex = Math.floor(eye[0]), ey = Math.floor(eye[1]);
-    if (layer[ey]?.[ex]) layer[ey][ex] = 'e';
+    // Ponytail-style headband tails flying out behind.
+    if (body.hair === 'headband') {
+      const tail = add(add(j.head, upAxis, rh * 0.45), fwdAxis, -rw - 1);
+      const [tx, ty] = cv(tail);
+      for (const [ox, oy] of [[0, 0], [-1, 0], [-1, 1], [-2, 1], [-3, 2], [-2, 0], [-3, 0]]) {
+        const px = Math.floor(tx) + ox * Math.sign(fwdAxis[0] || 1), py = Math.floor(ty) + oy;
+        if (layer[py]?.[px] !== undefined) layer[py][px] = 'a';
+      }
+    }
+    // Face, drawn upright on the canvas whatever the head tilt so it always reads.
+    const put = (px, py, c) => { if (layer[py]?.[px]) layer[py][px] = c; };
+    const dir = fwdAxis[0] >= 0 ? 1 : -1;
+    const [ex0, ey0] = cv(add(add(j.head, fwdAxis, rw * (chibi ? 0.42 : 0.5)), upAxis, chibi ? -rh * 0.08 : rh * 0.05));
+    const ex = Math.floor(ex0), ey = Math.floor(ey0);
+    const face = pose.face ?? 'normal';
+    if (!chibi) {
+      put(ex, ey, 'e');
+    } else if (face === 'ko') {
+      for (const [ox, oy] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]]) put(ex + ox, ey + oy, 'e'); // x eye
+      put(ex + dir * 2, ey + 4, 'e');
+      put(ex + dir * 3, ey + 4, 'e');
+    } else if (face === 'hurt') {
+      for (const [ox, oy] of [[-dir, -1], [0, 0], [-dir, 1]]) put(ex + ox, ey + oy, 'e'); // > eye
+      for (const [ox, oy] of [[1, 4], [2, 3], [3, 4]]) put(ex + dir * ox, ey + oy, 'e'); // wobbly mouth
+      put(ex - dir * 3, ey + 2, 'p');
+    } else {
+      // Big eye with a shine; a brow when shouting.
+      for (const [ox, oy] of [[0, -1], [1, -1], [0, 0], [1, 0], [0, 1], [1, 1]]) put(ex + (dir > 0 ? ox : -ox), ey + oy, 'e');
+      put(ex + (dir > 0 ? 1 : -1), ey - 1, 'w');
+      put(ex - dir * 2, ey + 2, 'p'); // blush
+      put(ex - dir * 3, ey + 2, 'p');
+      if (face === 'shout') {
+        for (const ox of [-1, 0, 1, 2]) put(ex + dir * ox, ey - 3 + (ox >= 1 ? 1 : 0), 'e');
+        for (const [ox, oy] of [[2, 3], [3, 3], [2, 4], [3, 4]]) put(ex + dir * ox, ey + oy, 'e'); // open mouth
+      } else {
+        put(ex + dir * 2, ey + 4, 'e');
+        put(ex + dir * 3, ey + 3, 'e'); // smile
+      }
+    }
     stamp(layer);
   };
 

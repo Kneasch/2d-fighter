@@ -44,27 +44,35 @@ node tools/pixel/pixel.mjs pose --help   # skeleton poses
   (ops, `show`) are full-canvas, from the top-left.
 - `anchor` is the pixel the game puts at the fighter's feet (bottom centre). Art faces **right**; the game mirrors it.
 - You may edit the JSON by hand, but prefer the commands: they keep the file valid. Run `validate` after hand edits.
-- Fighter files are about 80 KB. Do not read them whole; use `info` and `show`.
+- Fighter files are about 55 KB. Do not read them whole; use `info` and `show`.
 
 ## Common tasks
 
 **New fighter** (all eight animations the game needs, from a skeleton):
 
 ```bash
-node tools/pixel/pixel.mjs generate fighter ninja --color "#30a46c" --hair-style headband --height 66 --bulk 0.95
+node tools/pixel/pixel.mjs generate fighter ninja --color "#2fc27a" --hair-style spiky --height 44 --bulk 0.95
 ```
 
-Omitted colours are picked from `--seed`. Then add `"sprite": "ninja"` to the character's file in
-`src/data/characters/` and match `--height` to that character's `height`.
+- The house style is **chibi**: big head, stubby limbs, a 64x64 canvas and a 40 to 46 pixel tall character.
+  Keep sprites at 64x64 or smaller; export at a higher `--scale` when sharper art is needed, never redraw bigger.
+- `--hair-style short|spiky|headband|bald`, `--bulk` for build (0.8 slim to 1.2 stocky), `--proportions classic`
+  for realistic proportions (needs a wider canvas, e.g. `--width 80`). Omitted colours and hair style are picked from `--seed`.
+- If a pose leaves the canvas, `generate` stops and says which frame; lower `--height`.
+
+Then add `"sprite": "ninja"` to the character's file in `src/data/characters/`, set its `height` to the standing
+height `info`/`preview` shows, and fit its `width` and move `hitbox`es to the art (see "How the game uses it").
 
 **Alternate colours**: `recolor brawler brawler_p2 --set t=#8e4ec6,T=#5c3280`. Fighter palette keys:
-`o` outline, `s`/`S` skin and its shade, `t`/`T` top, `b`/`B` bottoms, `f` shoes, `h` hair, `e` eye, `a` accent, `w` white.
+`o` outline, `s`/`S` skin and its shade, `t`/`T` top, `b`/`B` bottoms, `f` shoes, `h` hair, `e` eyes and mouth,
+`w` eye shine, `p` blush, `a` accent (headband).
 
 **Change a pose** (rigged sprites only; `info` says "rigged"). Angles are degrees: 0 = down, 90 = forward, -90 = back,
-180 = up. Limbs are `[upper, lower]`; `armF`/`legF` are nearest the camera.
+180 = up. Limbs are `[upper, lower]`; `armF`/`legF` are nearest the camera. `face` sets the expression:
+`normal`, `shout` (attacking), `hurt` or `ko`.
 
 ```bash
-node tools/pixel/pixel.mjs pose brawler heavy_1 --pose '{"legF":[100,100],"lean":-28}'
+node tools/pixel/pixel.mjs pose brawler heavy_1 --pose '{"legF":[100,100],"lean":-34,"face":"shout"}'
 ```
 
 **New animation from key poses**:
@@ -80,8 +88,8 @@ Re-posing redraws a frame from the skeleton and discards hand edits to it, so po
 
 ```bash
 node tools/pixel/pixel.mjs edit brawler --frame anim:idle --ops '[
-  {"op":"rect","x":44,"y":40,"w":8,"h":2,"c":"a"},
-  {"op":"rows","x":46,"y":20,"rows":["ww","w "]}
+  {"op":"rect","x":28,"y":44,"w":6,"h":1,"c":"a"},
+  {"op":"rows","x":30,"y":40,"rows":["ww","w "]}
 ]'
 ```
 
@@ -98,6 +106,8 @@ The `rows` op stamps literal text (space = leave unchanged) and is the easiest w
 - `src/render/sprites.ts` picks the frame from the simulation state, not a timer. For attacks: frame 0 shows during
   startup, frame 1 while the hitbox is active, the rest during recovery. Make frame 1 of `light` and `heavy` the
   fully extended pose, reaching about as far as the move's `hitbox` in the character JSON (press B in game to see it).
+- Hurtboxes and hitboxes are in the same units as sprite pixels, measured from the anchor: `x` forward, `y` up is
+  negative. Character `width`/`height` should cover the idle pose.
 - A sprite with `"kind": "fighter"` must have `idle, walk, jump, light, heavy, hitstun, block, ko`; `validate` enforces it.
   `jump` frames are rising, peak, falling. `hitstun` and `ko` hold their last frame.
 

@@ -8,6 +8,8 @@ export interface SpriteAnimation {
 }
 
 export interface SpriteMeta {
+  /** Pixels per stage unit the atlas was exported at (`export --scale`). */
+  scale: string;
   origin: { x: number; y: number };
   animations: Record<string, SpriteAnimation>;
 }

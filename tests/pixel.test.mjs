@@ -74,13 +74,14 @@ describe('ops', () => {
 });
 
 describe('rig', () => {
-  const body = makeBody({ height: 64 });
+  const body = makeBody({ height: 44 });
 
   it('stands a neutral pose on the ground at the requested height', () => {
-    const rows = renderPose({}, body, [96, 80], [48, 79]);
-    const b = bounds(rows);
-    expect(b.y + b.h).toBe(80); // feet on the anchor row
-    expect(Math.abs(b.h - 64)).toBeLessThanOrEqual(3);
+    for (const [height, proportions] of [[44, 'chibi'], [60, 'chibi'], [64, 'classic']]) {
+      const b = bounds(renderPose({}, makeBody({ height, proportions }), [96, 80], [48, 79]));
+      expect(b.y + b.h).toBe(80); // feet on the anchor row
+      expect(Math.abs(b.h - height)).toBeLessThanOrEqual(2);
+    }
   });
 
   it('points limbs where the angles say', () => {
@@ -149,10 +150,62 @@ describe('cli', () => {
     const before = cli('show', 'rigged', 'light_1').rows;
     const posed = cli('pose', 'rigged', 'light_1', '--pose', '{"armF":[150,170]}');
     expect(posed.pose.armF).toEqual([150, 170]);
-    expect(posed.pose.lean).toBe(16); // untouched values are kept
+    expect(posed.pose.lean).toBe(20); // untouched values are kept
     expect(cli('show', 'rigged', 'light_1').rows).not.toEqual(before);
     expect(cli('tween', 'rigged', 'wave', '--keys', '["idle_0",{"armF":[150,175]},"idle_0"]', '--count', '5').frames).toHaveLength(5);
     expect(cli('validate', 'rigged').ok).toBe(true);
+  });
+
+  it('keeps flags from swallowing the argument after them', () => {
+    expect(cli('new', '--force', 'flagged', '--size', '4x4').ok).toBe(true);
+  });
+
+  it('renames over an existing frame without losing the renamed one', () => {
+    cli('new', 'ren', '--size', '4x4');
+    cli('edit', 'ren', '--frame', 'frame_0', '--ops', '[{"op":"pixel","x":0,"y":0,"c":"o"}]');
+    cli('frame', 'ren', 'copy', 'frame_0', 'a');
+    cli('frame', 'ren', 'copy', 'frame_0', 'b');
+    cli('edit', 'ren', '--frame', 'a', '--ops', '[{"op":"pixel","x":3,"y":3,"c":"w"}]');
+    cli('frame', 'ren', 'rename', 'a', 'frame_0', '--force');
+    const shown = cli('show', 'ren', 'frame_0', '--full');
+    expect(shown.rows[3][3]).toBe('w');
+  });
+
+  it('does not overwrite frames another animation uses when tweening', () => {
+    cli('generate', 'fighter', 'shared', '--seed', '3');
+    const before = cli('show', 'shared', 'idle_0').rows;
+    cli('anim', 'shared', 'set', 'taunt', '--frames', 'idle_0,idle_1');
+    const built = cli('tween', 'shared', 'idle', '--keys', '[{"armF":[150,170]},{"armF":[160,175]}]', '--count', '2');
+    expect(built.frames).toEqual(['idle_0_v2', 'idle_1_v2']);
+    expect(cli('show', 'shared', 'idle_0').rows).toEqual(before);
+  });
+
+  it('rejects malformed poses with a clear message', () => {
+    cli('generate', 'fighter', 'badpose', '--seed', '4');
+    let output = '';
+    try { cli('pose', 'badpose', 'light_1', '--pose', '{"armF":90}'); } catch (e) { output = e.stdout; }
+    expect(JSON.parse(output).error).toMatch(/"armF" must be \[upper, lower\]/);
+  });
+
+  it('requires the sprite name to match its file', () => {
+    cli('new', 'named', '--size', '4x4');
+    const file = path.join(tmp, 'named.sprite.json');
+    fs.copyFileSync(file, path.join(tmp, 'copy.sprite.json'));
+    let output = '';
+    try { cli('validate', 'copy'); } catch (e) { output = e.stdout; }
+    expect(output).toMatch(/must match/);
+    fs.rmSync(path.join(tmp, 'copy.sprite.json'));
+  });
+
+  it('checks exports at the scale they were made at', () => {
+    const out = path.join(tmp, 'scaled');
+    cli('export', 'named', '--out', out, '--scale', '3');
+    expect(cli('export', '--check', 'named', '--out', out).ok).toBe(true);
+  });
+
+  it('previews a frame chosen by selector', () => {
+    const out = path.join(tmp, 'preview');
+    expect(cli('preview', 'badpose', '--frame', 'anim:light', '--out', out).file).toMatch(/badpose-light_0\.png$/);
   });
 
   it('fails with a clear JSON error', () => {

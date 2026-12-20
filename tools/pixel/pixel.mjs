@@ -9,7 +9,7 @@ import { encodeGif } from './lib/gif.mjs';
 import { blit, createImage, drawText, fillRect, parseColor, textWidth } from './lib/image.mjs';
 import { OPS_HELP, applyOps } from './lib/ops.mjs';
 import { decodePng, encodePng } from './lib/png.mjs';
-import { lerpPose, mergePose, renderPose } from './lib/rig.mjs';
+import { checkPose, lerpPose, mergePose, renderPose } from './lib/rig.mjs';
 import {
   EMPTY, EXT, SPRITE_DIR, bounds, checkSprite, createSprite, emptyRows, frameImage,
   listSprites, loadSprite, saveSprite, selectFrames, spritePath,
@@ -68,6 +68,9 @@ const POSE_HELP = `Poses (for sprites made by "generate fighter"; they carry a s
 
 // ---------------------------------------------------------------------------------------------
 
+/** Flags that never take a value, so they cannot swallow the argument after them. */
+const BOOLEAN_FLAGS = new Set(['check', 'force', 'append', 'noLoop', 'loop', 'json', 'help', 'full']);
+
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -76,7 +79,7 @@ function parseArgs(argv) {
     const eq = arg.indexOf('=');
     const key = (eq > 0 ? arg.slice(2, eq) : arg.slice(2)).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     if (eq > 0) opt[key] = arg.slice(eq + 1);
-    else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) opt[key] = argv[++i];
+    else if (!BOOLEAN_FLAGS.has(key) && i + 1 < argv.length && !argv[i + 1].startsWith('--')) opt[key] = argv[++i];
     else opt[key] = true;
   }
   return { pos, opt };
@@ -284,9 +287,11 @@ const commands = {
       free(b);
       sprite.frames[b] = structuredClone(exists(a));
     } else if (action === 'rename') {
+      exists(a);
       free(b);
-      sprite.frames = Object.fromEntries(Object.entries(sprite.frames).map(([n, f]) => [n === a ? b : n, f]));
-      exists(b);
+      if (a === b) fail('the new name is the same as the old one');
+      // Drop the frame being replaced first, so the renamed frame always wins.
+      sprite.frames = Object.fromEntries(Object.entries(sprite.frames).filter(([n]) => n !== b).map(([n, f]) => [n === a ? b : n, f]));
       for (const anim of Object.values(sprite.animations)) anim.frames = anim.frames.map((n) => (n === a ? b : n));
     } else if (action === 'delete') {
       exists(a);
@@ -320,7 +325,7 @@ const commands = {
     if (sprite.rig?.type !== 'humanoid') fail(`${sprite.name} has no skeleton; "pose" only works on sprites made by "generate fighter"`);
     const name = need(pos[1], '<frame>');
     const base = sprite.frames[opt.from ?? name]?.pose ?? (opt.from ? fail(`frame "${opt.from}" has no pose`) : {});
-    const pose = mergePose(base, jsonOption('pose'));
+    const pose = mergePose(base, checkPose(jsonOption('pose'), '--pose'));
     sprite.frames[name] = { rows: renderPose(pose, sprite.rig.body, sprite.size, sprite.anchor), pose };
     saveSprite(file, sprite);
     done(`posed ${name}: ${JSON.stringify(pose)}`, { file, frame: name, pose });
@@ -334,7 +339,7 @@ const commands = {
     const keys = [];
     for (const key of jsonOption('keys')) {
       if (typeof key === 'string') keys.push(sprite.frames[key]?.pose ?? fail(`key "${key}" is not a posed frame`));
-      else keys.push(mergePose(keys.at(-1) ?? {}, key));
+      else keys.push(mergePose(keys.at(-1) ?? {}, checkPose(key, 'a --keys entry')));
     }
     if (keys.length < 2) fail('--keys needs at least two key poses');
     const count = Number(opt.count ?? keys.length);
@@ -345,11 +350,14 @@ const commands = {
       if (!shared) delete sprite.frames[old];
     }
     const names = [];
+    const usedElsewhere = new Set(Object.entries(sprite.animations).filter(([n]) => n !== anim).flatMap(([, a]) => a.frames));
     for (let i = 0; i < count; i++) {
       const at = (i / (count - 1)) * (keys.length - 1);
       const k = Math.min(Math.floor(at), keys.length - 2);
       const pose = lerpPose(keys[k], keys[k + 1], at - k);
-      const name = `${anim}_${i}`;
+      // Never overwrite a frame another animation still shows.
+      let name = `${anim}_${i}`;
+      for (let n = 2; usedElsewhere.has(name); n++) name = `${anim}_${i}_v${n}`;
       sprite.frames[name] = { rows: renderPose(pose, sprite.rig.body, sprite.size, sprite.anchor), pose };
       names.push(name);
     }
@@ -385,11 +393,12 @@ const commands = {
 
     if (typeof opt.frame === 'string') {
       const scale = Number(opt.scale ?? 8);
-      const box = contentBox(sprite, [opt.frame]);
+      const [name] = selectFrames(sprite, opt.frame);
+      const box = contentBox(sprite, [name]);
       const img = createImage(box.w * scale, box.h * scale);
       backdrop(img, 0, 0, img.width, img.height, scale);
-      blit(img, frameImage(sprite, selectFrames(sprite, opt.frame)[0]), 0, 0, scale, box.x, box.y, box.w, box.h);
-      const file = path.join(outDir, `${sprite.name}-${opt.frame}.png`);
+      blit(img, frameImage(sprite, name), 0, 0, scale, box.x, box.y, box.w, box.h);
+      const file = path.join(outDir, `${sprite.name}-${name}.png`);
       write(file, encodePng(img));
       return done(`wrote ${file} (${img.width}x${img.height}, 1 sprite pixel = ${scale}px; top-left is sprite pixel ${box.x},${box.y})`, { file, scale, origin: [box.x, box.y] });
     }
@@ -432,7 +441,10 @@ const commands = {
     const stale = [], written = [];
     for (const file of files) {
       const sprite = loadSprite(file);
-      const { png, json } = buildAtlas(sprite, { scale: Number(opt.scale ?? 1), padding: Number(opt.padding ?? 1) });
+      // --check compares against the scale the files were exported at, so `export --scale 2` stays "up to date".
+      const existing = path.join(outDir, `${sprite.name}.json`);
+      const exportedScale = opt.check && fs.existsSync(existing) ? Number(JSON.parse(fs.readFileSync(existing, 'utf8')).meta?.scale ?? 1) : 1;
+      const { png, json } = buildAtlas(sprite, { scale: Number(opt.scale ?? exportedScale), padding: Number(opt.padding ?? 1) });
       for (const [target, content] of [[path.join(outDir, `${sprite.name}.png`), png], [path.join(outDir, `${sprite.name}.json`), Buffer.from(json)]]) {
         if (opt.check) {
           if (!fs.existsSync(target) || !sameContent(target, content)) stale.push(target);
@@ -499,7 +511,7 @@ const commands = {
   validate() {
     const files = pos.length ? pos.map(fileOf) : listSprites(dir);
     const results = files.map((file) => {
-      try { return { file, problems: checkSprite(JSON.parse(fs.readFileSync(file, 'utf8'))) }; }
+      try { return { file, problems: checkSprite(JSON.parse(fs.readFileSync(file, 'utf8')), file) }; }
       catch (e) { return { file, problems: [e.message] }; }
     });
     const bad = results.filter((r) => r.problems.length);
@@ -516,7 +528,7 @@ try {
   else if (!commands[command]) fail(`unknown command "${command}". Run "pixel help".`);
   else commands[command]();
 } catch (error) {
-  const message = error instanceof UsageError || /^(sprite not found|unknown |op "|invalid colour|refusing|.* is invalid)/.test(error.message) ? error.message : error.stack;
+  const message = error instanceof UsageError || error.name === 'UserError' || /^(sprite not found|unknown |op "|invalid colour|refusing|.* is invalid)/.test(error.message) ? error.message : error.stack;
   if (opt.json) console.log(JSON.stringify({ ok: false, error: error.message }));
   else console.error(`error: ${message}`);
   process.exitCode = 1;
