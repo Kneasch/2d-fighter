@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>2D Fighter</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; height: 100%; background: #111; overflow: hidden;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      font-family: system-ui, sans-serif;
+    }
+    #game { width: 100%; height: 100%; }
+    #touch { position: fixed; inset: 0; pointer-events: none; }
+    #touch[hidden] { display: none; }
+    #touch button {
+      pointer-events: auto; position: absolute; padding: 0;
+      width: 64px; height: 64px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12);
+      color: rgba(255,255,255,.8); font-size: 20px; touch-action: none;
+    }
+    #touch button.active { background: rgba(255,255,255,.4); }
+    .dpad { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: 16px; width: 192px; height: 192px; }
+    .dpad [data-key=up]    { left: 64px; top: 0; }
+    .dpad [data-key=left]  { left: 0; top: 64px; }
+    .dpad [data-key=right] { left: 128px; top: 64px; }
+    .dpad [data-key=down]  { left: 64px; top: 128px; }
+    .actions { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; width: 160px; height: 120px; }
+    .actions [data-key=light] { left: 0; top: 48px; width: 72px; height: 72px; }
+    .actions [data-key=heavy] { left: 88px; top: 0; width: 72px; height: 72px; }
+    #touch [data-key=pause] {
+      right: max(16px, env(safe-area-inset-right)); top: 16px;
+      width: 44px; height: 44px; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- On-screen controls, shown on touch devices (see src/input/sources.ts) -->
+  <div id="touch" hidden>
+    <div class="dpad">
+      <button data-key="up" aria-label="Jump">&#9650;</button>
+      <button data-key="left" aria-label="Left">&#9664;</button>
+      <button data-key="right" aria-label="Right">&#9654;</button>
+      <button data-key="down" aria-label="Down">&#9660;</button>
+    </div>
+    <div class="actions">
+      <button data-key="light" aria-label="Light attack">L</button>
+      <button data-key="heavy" aria-label="Heavy attack">H</button>
+    </div>
+    <button data-key="pause" aria-label="Pause">II</button>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
