@@ -5,5 +5,17 @@
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#111111",
-  "theme_color": "#111111"
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "icons/icon-256.png",
+      "type": "image/png",
+      "sizes": "256x256"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
 }
