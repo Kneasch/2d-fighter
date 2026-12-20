@@ -1,8 +1,9 @@
 {
   "name": "Brawler",
-  "color": "#e5484d",
-  "width": 28,
-  "height": 64,
+  "sprite": "brawler",
+  "color": "#ff5c5c",
+  "width": 24,
+  "height": 42,
   "walkSpeed": 2,
   "jumpVelocity": 7.5,
   "gravity": 0.4,
@@ -11,12 +12,12 @@
     "light": {
       "startup": 4, "active": 3, "recovery": 8,
       "damage": 6, "hitstun": 14, "blockstun": 8, "knockback": 2.5,
-      "hitbox": { "x": 10, "y": -52, "w": 30, "h": 12 }
+      "hitbox": { "x": 10, "y": -26, "w": 13, "h": 10 }
     },
     "heavy": {
       "startup": 10, "active": 4, "recovery": 18,
       "damage": 14, "hitstun": 22, "blockstun": 12, "knockback": 5,
-      "hitbox": { "x": 10, "y": -40, "w": 40, "h": 16 }
+      "hitbox": { "x": 8, "y": -28, "w": 14, "h": 14 }
     }
   }
 }

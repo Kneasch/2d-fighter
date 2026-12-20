@@ -111,6 +111,8 @@ src/
   input/    Keyboard, gamepad and touch, all producing the same input format.
   render/   Phaser scenes that draw the sim state.
 tests/      Vitest tests for src/sim.
+art/        Pixel art sources (text files).
+tools/      The pixel art tool.
 src-tauri/  Desktop app shell (Tauri): Windows, macOS, Linux.
 android/    Android app shell (Capacitor).
 ios/        iOS app shell (Capacitor).
@@ -128,9 +130,39 @@ The key idea is that **the simulation is separate from Phaser**:
 ## Extending it
 
 - **New character:** copy a file in `src/data/characters/`, change the numbers, and list it in `index.ts`.
+  Give it art with `npm run pixel -- generate fighter <name>` and set `"sprite": "<name>"`.
 - **New move:** add it to `MoveName` in `src/sim/types.ts`, give it frame data in the JSON, and map a button to it in `stepFighter`.
-- **Sprites:** fighters are drawn as rectangles in `FightScene.draw()`. Replace them with Phaser sprites and pick the animation from `fighter.state` and `fighter.stateFrame`.
+- **Art:** see [Pixel art](#pixel-art) below.
 - **Sound and effects:** `FightScene.onEvents()` receives every hit and block.
 - **Online play:** the sim is deterministic and input-driven, which is what rollback netcode needs.
+
+## Pixel art
+
+The fighters' sprites are made with a small script, `tools/pixel/pixel.mjs`. It has no dependencies and is built to be
+driven by AI agents as well as people: sprites are text files, every command can answer in JSON, and previews are
+PNGs an agent can look at.
+
+```bash
+npm run pixel -- help
+```
+
+| Command | What it does |
+|---|---|
+| `npm run pixel -- generate fighter ninja --color "#2fc27a"` | Draw a complete 64x64 chibi fighter with all eight animations. |
+| `npm run pixel -- preview ninja` | Write a labelled sheet of every frame to `art/.preview/ninja.png`. |
+| `npm run pixel -- preview ninja --gif walk` | Write an animated GIF of one animation. |
+| `npm run pixel -- pose ninja heavy_1 --pose '{"legF":[100,100]}'` | Re-draw a frame from skeleton angles. |
+| `npm run pixel -- tween ninja uppercut --keys '[...]' --count 5` | Build an animation by blending key poses. |
+| `npm run pixel -- edit ninja --frame all --ops '[...]'` | Draw on frames: pixels, lines, shapes, fills, outlines. |
+| `npm run pixel -- recolor ninja ninja_p2 --set t=#8e4ec6` | Make an alternate colour. |
+| `npm run pixel -- import sheet.png hero --grid 32x32` | Bring in art made elsewhere (for example Aseprite). |
+| `npm run art:export` | Pack every sprite into `public/assets/sprites/` for the game. |
+| `npm run art:check` | Check sprites are valid and exports are current (also runs in CI). |
+
+- Sources live in `art/sprites/*.sprite.json`: one character per pixel, with a palette. Commit them with their exports.
+- The game picks each frame from the simulation state, so attack art always lines up with the frame data
+  (`src/render/sprites.ts`).
+- The full guide, written for AI agents, is [`.claude/skills/pixel-art/SKILL.md`](.claude/skills/pixel-art/SKILL.md).
+  Claude Code loads it automatically when a task involves art.
 
 Not included yet: crouching, air attacks, throws, special-move motions, character select, audio.

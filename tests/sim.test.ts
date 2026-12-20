@@ -108,7 +108,8 @@ describe('combat', () => {
   });
 
   it('is blocked by holding away', () => {
-    const m = fightAt(30);
+    // Point blank, so walking back during the startup doesn't take the defender out of range.
+    const m = fightAt(brawler.width);
     stepMatch(m, [Button.Light, Button.Right]);
     run(m, brawler.moves.light.startup, 0, Button.Right);
     expect(m.fighters[1].health).toBe(brawler.maxHealth);
