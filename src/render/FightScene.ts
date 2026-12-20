@@ -1,0 +1,205 @@
+import * as Phaser from 'phaser';
+import { createCpu } from '../ai/cpu';
+import { characters } from '../data/characters';
+import {
+  P1_KEYS,
+  P2_KEYS,
+  combine,
+  gamepad,
+  isKeyDown,
+  keyboard,
+  pauseHeld,
+  touch,
+  type InputSource,
+} from '../input/sources';
+import { activeMove, hitboxRect, hurtbox, type Rect } from '../sim/combat';
+import { FLOOR_Y, ROUNDS_TO_WIN, STAGE_HEIGHT, STAGE_WIDTH, TICK_RATE } from '../sim/config';
+import { Button } from '../sim/input';
+import { createMatch, stepMatch, type Match } from '../sim/match';
+import type { CombatEvent } from '../sim/types';
+import type { GameMode } from './TitleScene';
+import { SCALE, VIEW_HEIGHT, VIEW_WIDTH, textStyle } from './view';
+
+const STEP_MS = 1000 / TICK_RATE;
+const MAX_STEPS_PER_FRAME = 5;
+const color = (hex: string): number => parseInt(hex.slice(1), 16);
+
+interface Spark {
+  x: number;
+  y: number;
+  life: number;
+  block: boolean;
+}
+
+/**
+ * Draws the match and feeds it input. All game rules live in src/sim;
+ * this scene only reads the Match state and paints it.
+ */
+export class FightScene extends Phaser.Scene {
+  private match!: Match;
+  private sources!: [InputSource, InputSource];
+  private gfx!: Phaser.GameObjects.Graphics;
+  private timerText!: Phaser.GameObjects.Text;
+  private banner!: Phaser.GameObjects.Text;
+  private accumulator = 0;
+  private paused = false;
+  private pauseWasHeld = false;
+  private boxesWasHeld = false;
+  private showBoxes = false;
+  private sparks: Spark[] = [];
+  private overFrames = 0;
+
+  constructor() {
+    super('fight');
+  }
+
+  create(data: { mode?: GameMode }): void {
+    this.match = createMatch(characters.brawler, characters.striker);
+    this.accumulator = 0;
+    this.paused = false;
+    this.pauseWasHeld = true; // ignore a pause button still held from the title screen
+    this.sparks = [];
+    this.overFrames = 0;
+
+    const p1 = combine(keyboard(P1_KEYS), gamepad(0), touch);
+    if (data.mode === 'versus') {
+      this.sources = [p1, combine(keyboard(P2_KEYS), gamepad(1))];
+    } else {
+      const cpu = createCpu(Date.now());
+      this.sources = [p1, () => cpu(this.match, 1)];
+    }
+
+    this.gfx = this.add.graphics();
+    const cx = VIEW_WIDTH / 2;
+    this.timerText = this.add.text(cx, 14 * SCALE, '', textStyle(36)).setOrigin(0.5);
+    this.banner = this.add.text(cx, VIEW_HEIGHT * 0.4, '', { ...textStyle(64), align: 'center' }).setOrigin(0.5);
+    this.add.text(20 * SCALE, 28 * SCALE, this.match.chars[0].name, textStyle(18));
+    this.add.text(VIEW_WIDTH - 20 * SCALE, 28 * SCALE, this.match.chars[1].name, textStyle(18)).setOrigin(1, 0);
+  }
+
+  update(_time: number, delta: number): void {
+    this.handleMetaKeys();
+
+    // Fixed timestep: the sim always advances in exact 1/60 s ticks, whatever the display rate.
+    if (!this.paused) {
+      this.accumulator += Math.min(delta, STEP_MS * MAX_STEPS_PER_FRAME);
+      while (this.accumulator >= STEP_MS) {
+        this.accumulator -= STEP_MS;
+        const events = stepMatch(this.match, [this.sources[0](), this.sources[1]()]);
+        this.onEvents(events);
+        for (const s of this.sparks) s.life--;
+      }
+      this.sparks = this.sparks.filter((s) => s.life > 0);
+    }
+    this.draw();
+  }
+
+  private handleMetaKeys(): void {
+    const pause = pauseHeld();
+    if (pause && !this.pauseWasHeld) this.paused = !this.paused;
+    this.pauseWasHeld = pause;
+
+    const boxes = isKeyDown('KeyB');
+    if (boxes && !this.boxesWasHeld) this.showBoxes = !this.showBoxes;
+    this.boxesWasHeld = boxes;
+
+    // After the match, wait half a second, then any attack / Enter / tap returns to the title.
+    if (this.match.phase === 'over' && ++this.overFrames > 30) {
+      const attack = this.sources[0]() & (Button.Light | Button.Heavy);
+      if (attack || isKeyDown('Enter') || this.input.activePointer.isDown) this.scene.start('title');
+    }
+  }
+
+  /** Hook for effects and sound: called with every hit and block. */
+  private onEvents(events: CombatEvent[]): void {
+    for (const e of events) {
+      this.sparks.push({ x: e.x, y: e.y, life: 10, block: e.type === 'block' });
+      if (e.type === 'hit') this.cameras.main.shake(80, 0.004);
+    }
+  }
+
+  private rect(r: Rect, fill: number, alpha = 1): void {
+    this.gfx.fillStyle(fill, alpha);
+    this.gfx.fillRect(r.x * SCALE, r.y * SCALE, r.w * SCALE, r.h * SCALE);
+  }
+
+  private draw(): void {
+    const m = this.match;
+    const g = this.gfx;
+    g.clear();
+
+    // Stage.
+    this.rect({ x: 0, y: 0, w: STAGE_WIDTH, h: STAGE_HEIGHT }, 0x1b2030);
+    this.rect({ x: 0, y: FLOOR_Y, w: STAGE_WIDTH, h: STAGE_HEIGHT - FLOOR_Y }, 0x2c3347);
+
+    // Fighters. Replace these rectangles with sprites keyed on f.state / f.stateFrame.
+    for (const i of [0, 1] as const) {
+      const f = m.fighters[i];
+      const c = m.chars[i];
+      const body = hurtbox(f, c);
+      const flash = f.state === 'hitstun' && f.stateFrame < 4;
+      const tint = flash ? 0xffffff : f.state === 'blockstun' ? 0x8899aa : color(c.color);
+      if (f.state === 'ko') {
+        this.rect({ x: f.x - c.height / 2, y: f.y - c.width, w: c.height, h: c.width }, tint, 0.8);
+      } else {
+        this.rect(body, tint);
+        // Eye, to show facing.
+        this.rect({ x: f.x + f.facing * (c.width / 2 - 6) - 2, y: body.y + 10, w: 4, h: 4 }, 0x000000);
+      }
+      const move = activeMove(f, c);
+      if (move) this.rect(hitboxRect(f, move.hitbox), 0xffffff, 0.9);
+      else if (f.state === 'attack' && f.move) this.rect(hitboxRect(f, c.moves[f.move].hitbox), 0xffffff, 0.25);
+
+      if (this.showBoxes) {
+        g.lineStyle(2, 0x00ff88, 1);
+        g.strokeRect(body.x * SCALE, body.y * SCALE, body.w * SCALE, body.h * SCALE);
+        if (move) {
+          const hb = hitboxRect(f, move.hitbox);
+          g.lineStyle(2, 0xff3355, 1);
+          g.strokeRect(hb.x * SCALE, hb.y * SCALE, hb.w * SCALE, hb.h * SCALE);
+        }
+      }
+    }
+
+    for (const s of this.sparks) {
+      const size = (12 - s.life) * 1.5;
+      this.rect({ x: s.x - size / 2, y: s.y - size / 2, w: size, h: size }, s.block ? 0x88ccff : 0xffd166, s.life / 10);
+    }
+
+    this.drawHud();
+  }
+
+  private drawHud(): void {
+    const m = this.match;
+    const barW = 190;
+    const barH = 12;
+    const y = 12;
+    for (const i of [0, 1] as const) {
+      const pct = m.fighters[i].health / m.chars[i].maxHealth;
+      const x = i === 0 ? 20 : STAGE_WIDTH - 20 - barW;
+      this.rect({ x: x - 2, y: y - 2, w: barW + 4, h: barH + 4 }, 0x000000);
+      this.rect({ x, y, w: barW, h: barH }, 0x55221f);
+      // Bars drain toward the outside edges.
+      const w = barW * pct;
+      this.rect({ x: i === 0 ? x + barW - w : x, y, w, h: barH }, pct > 0.3 ? 0x46c46a : 0xe5484d);
+      // Round wins.
+      for (let n = 0; n < ROUNDS_TO_WIN; n++) {
+        const px = i === 0 ? x + barW - 8 - n * 12 : x + n * 12;
+        this.rect({ x: px, y: y + barH + 6, w: 8, h: 8 }, n < m.wins[i] ? 0xffd166 : 0x444b5e);
+      }
+    }
+
+    this.timerText.setText(String(Math.ceil(m.timer / TICK_RATE)));
+
+    let text = '';
+    if (this.paused) text = 'PAUSED';
+    else if (m.phase === 'intro') text = m.phaseFrame < 60 ? `ROUND ${m.round}` : 'FIGHT!';
+    else if (m.phase === 'ko') {
+      const timeUp = m.fighters[0].health > 0 && m.fighters[1].health > 0;
+      text = m.roundWinner === null ? 'DRAW' : timeUp ? 'TIME UP' : 'K.O.';
+    } else if (m.phase === 'over' && m.matchWinner !== null) {
+      text = `${m.chars[m.matchWinner].name.toUpperCase()} WINS\npress attack`;
+    }
+    this.banner.setText(text);
+  }
+}

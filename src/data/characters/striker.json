@@ -1,0 +1,22 @@
+{
+  "name": "Striker",
+  "color": "#3e63dd",
+  "width": 24,
+  "height": 68,
+  "walkSpeed": 2.4,
+  "jumpVelocity": 8,
+  "gravity": 0.42,
+  "maxHealth": 90,
+  "moves": {
+    "light": {
+      "startup": 3, "active": 3, "recovery": 7,
+      "damage": 5, "hitstun": 13, "blockstun": 7, "knockback": 2,
+      "hitbox": { "x": 8, "y": -56, "w": 34, "h": 10 }
+    },
+    "heavy": {
+      "startup": 9, "active": 4, "recovery": 16,
+      "damage": 12, "hitstun": 20, "blockstun": 11, "knockback": 4.5,
+      "hitbox": { "x": 8, "y": -30, "w": 44, "h": 14 }
+    }
+  }
+}
