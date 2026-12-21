@@ -92,14 +92,20 @@ All builds are unsigned, which is fine for testing. Before giving them to player
 
 ## Controls
 
-| | Move | Jump | Light | Heavy |
-|---|---|---|---|---|
-| Player 1 | A / D | W | F | G |
-| Player 2 | ← / → | ↑ | K | L |
-| Gamepad | D-pad / stick | Up | X or A | Y or B |
-| Touch | on-screen buttons | | | |
+| | Move | Jump | Light | Medium | Heavy | Dash |
+|---|---|---|---|---|---|---|
+| Keyboard | A / D | W | N | J | I | O |
+| Gamepad | D-pad / stick | Up | X | Y | B | A or RB |
+| Touch | on-screen buttons | | L | M | H | D |
 
 Hold away from your opponent to block. `Esc` or `P` (Start on a gamepad) pauses. `B` shows hitboxes.
+
+- **Dash** is a short forward burst (each character's `dash` in its JSON). It works once per jump in the air, where it
+  travels flat. Attacks and jumps can cancel a dash, and Dash can cancel any attack unless the move sets
+  `"dashCancel": false`.
+- **Back + Dash** puts up a bubble shield: the fighter stops and is invincible for `shield.invincible` frames
+  (an attack that touches the bubble is spent), then recovers for `shield.recovery` frames.
+- 2-player mode is hidden from the menu for now; `P2_KEYS` in `src/input/sources.ts` still has the old layout.
 
 ## How it is organised
 

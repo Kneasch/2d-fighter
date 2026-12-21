@@ -8,7 +8,10 @@ export const Button = {
   Up: 4,
   Down: 8,
   Light: 16,
-  Heavy: 32,
+  Medium: 32,
+  Heavy: 64,
+  /** Forward dash (on the ground or once per jump); held with back, a short bubble shield instead. */
+  Dash: 128,
 } as const;
 
 export type InputFrame = number;

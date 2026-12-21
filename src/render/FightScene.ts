@@ -13,6 +13,7 @@ import {
   type InputSource,
 } from '../input/sources';
 import { activeMove, hitboxRect, hurtbox, type Rect } from '../sim/combat';
+import { isInvincible } from '../sim/fighter';
 import { FLOOR_Y, ROUNDS_TO_WIN, STAGE_HEIGHT, STAGE_WIDTH, TICK_RATE } from '../sim/config';
 import { Button } from '../sim/input';
 import { createMatch, stepMatch, type Match } from '../sim/match';
@@ -23,6 +24,15 @@ import { SCALE, VIEW_HEIGHT, VIEW_WIDTH, textStyle } from './view';
 
 const STEP_MS = 1000 / TICK_RATE;
 const MAX_STEPS_PER_FRAME = 5;
+
+/** Camera: zooms in on the fighters, out to the whole stage when they are far apart. */
+const MAX_ZOOM = 1.6;
+/** Stage units kept visible around the two fighters. */
+const CAMERA_MARGIN = 150;
+/** How far the camera looks above the fighters' feet, in stage units. */
+const CAMERA_LIFT = 40;
+/** Fraction of the way to the target zoom/position the camera moves each frame. */
+const CAMERA_EASE = 0.12;
 const color = (hex: string): number => parseInt(hex.slice(1), 16);
 
 /** The extra data tools/pixel writes into each atlas (origin and animations). */
@@ -45,8 +55,10 @@ export class FightScene extends Phaser.Scene {
   private sources!: [InputSource, InputSource];
   /** Stage background, drawn behind the fighters. */
   private stageGfx!: Phaser.GameObjects.Graphics;
-  /** Effects, debug boxes and the HUD, drawn in front of the fighters. */
+  /** Effects and debug boxes, drawn in front of the fighters (in the world, so they zoom). */
   private gfx!: Phaser.GameObjects.Graphics;
+  /** Health bars and round markers, drawn by a fixed, unzoomed HUD camera. */
+  private hudGfx!: Phaser.GameObjects.Graphics;
   /** One sprite per fighter, or null when that character has no sprite atlas. */
   private sprites: [Phaser.GameObjects.Sprite | null, Phaser.GameObjects.Sprite | null] = [null, null];
   private timerText!: Phaser.GameObjects.Text;
@@ -91,11 +103,50 @@ export class FightScene extends Phaser.Scene {
     this.stageGfx = this.add.graphics();
     this.sprites = [this.makeSprite(0), this.makeSprite(1)];
     this.gfx = this.add.graphics();
+    const world = [this.stageGfx, this.gfx, ...this.sprites.filter((s) => s !== null)];
+
+    this.hudGfx = this.add.graphics();
     const cx = VIEW_WIDTH / 2;
-    this.timerText = this.add.text(cx, 14 * SCALE, '', textStyle(36)).setOrigin(0.5);
-    this.banner = this.add.text(cx, VIEW_HEIGHT * 0.4, '', { ...textStyle(64), align: 'center' }).setOrigin(0.5);
-    this.add.text(20 * SCALE, 28 * SCALE, this.match.chars[0].name, textStyle(18));
-    this.add.text(VIEW_WIDTH - 20 * SCALE, 28 * SCALE, this.match.chars[1].name, textStyle(18)).setOrigin(1, 0);
+    const right = VIEW_WIDTH - 20 * SCALE;
+    this.timerText = this.add.text(cx, 14 * SCALE, '', textStyle(18)).setOrigin(0.5);
+    this.banner = this.add.text(cx, VIEW_HEIGHT * 0.4, '', { ...textStyle(32), align: 'center' }).setOrigin(0.5);
+    const hud: Phaser.GameObjects.GameObject[] = [
+      this.hudGfx,
+      this.timerText,
+      this.banner,
+      this.add.text(20 * SCALE, 28 * SCALE, this.match.chars[0].name, textStyle(9)),
+      this.add.text(right, 28 * SCALE, this.match.chars[1].name, textStyle(9)).setOrigin(1, 0),
+    ];
+    // Keyboard controls, top right. Touch devices have on-screen buttons (and a pause button) there instead.
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      const lines = [
+        `${data.mode === 'versus' ? 'P1  ' : ''}WASD move   N light   J medium   I heavy   O dash`,
+        ...(data.mode === 'versus' ? ['P2  Arrows move   K light   L heavy'] : []),
+        'Hold back to block   Back + O shield   Esc pause   B boxes',
+      ];
+      const style = { ...textStyle(6), align: 'right', color: '#9aa4b8' };
+      hud.push(this.add.text(right, 40 * SCALE, lines.join('\n'), style).setOrigin(1, 0).setLineSpacing(SCALE));
+    }
+
+    // Two cameras: the main one follows and zooms on the fighters, the HUD one stays fixed.
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+    cam.ignore(hud);
+    this.cameras.add(0, 0, VIEW_WIDTH, VIEW_HEIGHT).ignore(world);
+    this.updateCamera(1); // start already framed on the fighters
+  }
+
+  /** Frame both fighters; `ease` is the fraction of the way to move this frame (1 = jump there). */
+  private updateCamera(ease: number): void {
+    const cam = this.cameras.main;
+    const [a, b] = this.match.fighters;
+    const span = (Math.abs(a.x - b.x) + CAMERA_MARGIN) * SCALE;
+    const zoom = Phaser.Math.Clamp(VIEW_WIDTH / span, 1, MAX_ZOOM);
+    cam.setZoom(cam.zoom + (zoom - cam.zoom) * ease);
+    const x = ((a.x + b.x) / 2) * SCALE;
+    const y = ((a.y + b.y) / 2 - CAMERA_LIFT) * SCALE;
+    const cur = cam.midPoint;
+    cam.centerOn(cur.x + (x - cur.x) * ease, cur.y + (y - cur.y) * ease);
   }
 
   update(_time: number, delta: number): void {
@@ -111,6 +162,7 @@ export class FightScene extends Phaser.Scene {
         for (const s of this.sparks) s.life--;
       }
       this.sparks = this.sparks.filter((s) => s.life > 0);
+      this.updateCamera(CAMERA_EASE);
     }
     this.draw();
   }
@@ -136,7 +188,7 @@ export class FightScene extends Phaser.Scene {
 
     // After the match, wait half a second, then any attack / Enter / tap returns to the title.
     if (this.match.phase === 'over' && ++this.overFrames > 30) {
-      const attack = this.sources[0]() & (Button.Light | Button.Heavy);
+      const attack = this.sources[0]() & (Button.Light | Button.Medium | Button.Heavy);
       if (attack || isKeyDown('Enter') || this.input.activePointer.isDown) this.scene.start('title');
     }
   }
@@ -144,7 +196,7 @@ export class FightScene extends Phaser.Scene {
   /** Hook for effects and sound: called with every hit and block. */
   private onEvents(events: CombatEvent[]): void {
     for (const e of events) {
-      this.sparks.push({ x: e.x, y: e.y, life: 10, block: e.type === 'block' });
+      this.sparks.push({ x: e.x, y: e.y, life: 10, block: e.type !== 'hit' });
       if (e.type === 'hit') this.cameras.main.shake(80, 0.004);
     }
   }
@@ -194,12 +246,24 @@ export class FightScene extends Phaser.Scene {
         else if (f.state === 'attack' && f.move) this.rect(hitboxRect(f, c.moves[f.move].hitbox), 0xffffff, 0.25);
       }
 
+      // Bubble shield: solid while invincible, then fading through the recovery.
+      if (f.state === 'shield') {
+        const { invincible, recovery } = c.shield;
+        const alpha = isInvincible(f, c) ? 0.55 : 0.4 * (1 - (f.stateFrame - invincible) / Math.max(1, recovery));
+        const r = c.height * 0.65;
+        const cy = (f.y - c.height / 2) * SCALE;
+        g.fillStyle(0x88ccff, alpha * 0.5);
+        g.fillCircle(f.x * SCALE, cy, r * SCALE);
+        g.lineStyle(SCALE, 0xcfeaff, alpha * 1.6);
+        g.strokeCircle(f.x * SCALE, cy, r * SCALE);
+      }
+
       if (this.showBoxes) {
-        g.lineStyle(2, 0x00ff88, 1);
+        g.lineStyle(SCALE, 0x00ff88, 1);
         g.strokeRect(body.x * SCALE, body.y * SCALE, body.w * SCALE, body.h * SCALE);
         if (move) {
           const hb = hitboxRect(f, move.hitbox);
-          g.lineStyle(2, 0xff3355, 1);
+          g.lineStyle(SCALE, 0xff3355, 1);
           g.strokeRect(hb.x * SCALE, hb.y * SCALE, hb.w * SCALE, hb.h * SCALE);
         }
       }
@@ -215,21 +279,23 @@ export class FightScene extends Phaser.Scene {
 
   private drawHud(): void {
     const m = this.match;
+    const h = this.hudGfx;
+    h.clear();
     const barW = 190;
     const barH = 12;
     const y = 12;
     for (const i of [0, 1] as const) {
       const pct = m.fighters[i].health / m.chars[i].maxHealth;
       const x = i === 0 ? 20 : STAGE_WIDTH - 20 - barW;
-      this.rect({ x: x - 2, y: y - 2, w: barW + 4, h: barH + 4 }, 0x000000);
-      this.rect({ x, y, w: barW, h: barH }, 0x55221f);
+      this.rect({ x: x - 2, y: y - 2, w: barW + 4, h: barH + 4 }, 0x000000, 1, h);
+      this.rect({ x, y, w: barW, h: barH }, 0x55221f, 1, h);
       // Bars drain toward the outside edges.
       const w = barW * pct;
-      this.rect({ x: i === 0 ? x + barW - w : x, y, w, h: barH }, pct > 0.3 ? 0x46c46a : 0xe5484d);
+      this.rect({ x: i === 0 ? x + barW - w : x, y, w, h: barH }, pct > 0.3 ? 0x46c46a : 0xe5484d, 1, h);
       // Round wins.
       for (let n = 0; n < ROUNDS_TO_WIN; n++) {
         const px = i === 0 ? x + barW - 8 - n * 12 : x + n * 12;
-        this.rect({ x: px, y: y + barH + 6, w: 8, h: 8 }, n < m.wins[i] ? 0xffd166 : 0x444b5e);
+        this.rect({ x: px, y: y + barH + 6, w: 8, h: 8 }, n < m.wins[i] ? 0xffd166 : 0x444b5e, 1, h);
       }
     }
 

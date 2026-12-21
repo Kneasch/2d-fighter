@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { isKeyDown } from '../input/sources';
-import { VIEW_HEIGHT, VIEW_WIDTH, textStyle } from './view';
+import { SCALE, VIEW_HEIGHT, VIEW_WIDTH, textStyle } from './view';
 
 export type GameMode = 'cpu' | 'versus';
 
@@ -11,20 +11,20 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     const cx = VIEW_WIDTH / 2;
-    this.add.text(cx, VIEW_HEIGHT * 0.25, '2D FIGHTER', textStyle(72)).setOrigin(0.5);
+    this.add.text(cx, VIEW_HEIGHT * 0.25, '2D FIGHTER', textStyle(36)).setOrigin(0.5);
 
-    this.option(cx, VIEW_HEIGHT * 0.5, '1 PLAYER  (vs CPU)', 'cpu');
-    this.option(cx, VIEW_HEIGHT * 0.63, '2 PLAYERS', 'versus');
+    // 2-player ('versus') is hidden for now; FightScene still supports it.
+    this.option(cx, VIEW_HEIGHT * 0.55, '1 PLAYER  (vs CPU)', 'cpu');
 
     const help =
-      'P1: A/D move, W jump, F light, G heavy\n' +
-      'P2: arrows move, K light, L heavy\n' +
-      'Hold away from your opponent to block.  Esc pauses.  B shows hitboxes.';
-    this.add.text(cx, VIEW_HEIGHT * 0.85, help, { ...textStyle(18), align: 'center', color: '#9aa' }).setOrigin(0.5);
+      'A/D move, W jump.  N light, J medium, I heavy, O dash.\n' +
+      'Hold away from your opponent to block; back + dash for a bubble shield.\n' +
+      'Esc pauses.  B shows hitboxes.';
+    this.add.text(cx, VIEW_HEIGHT * 0.85, help, { ...textStyle(9), align: 'center', color: '#9aa' }).setOrigin(0.5);
   }
 
   private option(x: number, y: number, label: string, mode: GameMode): void {
-    const text = this.add.text(x, y, label, textStyle(34)).setOrigin(0.5).setPadding(24, 10);
+    const text = this.add.text(x, y, label, textStyle(17)).setOrigin(0.5).setPadding(12 * SCALE, 5 * SCALE);
     text.setInteractive({ useHandCursor: true });
     text.on('pointerover', () => text.setColor('#ffd166'));
     text.on('pointerout', () => text.setColor('#ffffff'));
@@ -32,8 +32,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   update(): void {
-    if (isKeyDown('Digit1') || isKeyDown('Numpad1')) this.start('cpu');
-    else if (isKeyDown('Digit2') || isKeyDown('Numpad2')) this.start('versus');
+    if (isKeyDown('Digit1') || isKeyDown('Numpad1'))this.start('cpu');
   }
 
   private start(mode: GameMode): void {

@@ -2,7 +2,7 @@
   "frames": {
     "idle_0": {
       "frame": {
-        "x": 72,
+        "x": 34,
         "y": 45,
         "w": 28,
         "h": 42
@@ -202,7 +202,7 @@
     },
     "jump_0": {
       "frame": {
-        "x": 101,
+        "x": 63,
         "y": 45,
         "w": 26,
         "h": 42
@@ -222,7 +222,7 @@
     },
     "jump_1": {
       "frame": {
-        "x": 101,
+        "x": 171,
         "y": 131,
         "w": 25,
         "h": 38
@@ -242,7 +242,7 @@
     },
     "jump_2": {
       "frame": {
-        "x": 128,
+        "x": 90,
         "y": 45,
         "w": 28,
         "h": 42
@@ -302,7 +302,7 @@
     },
     "light_2": {
       "frame": {
-        "x": 157,
+        "x": 119,
         "y": 45,
         "w": 26,
         "h": 42
@@ -382,8 +382,8 @@
     },
     "hitstun_0": {
       "frame": {
-        "x": 1,
-        "y": 45,
+        "x": 183,
+        "y": 1,
         "w": 37,
         "h": 42
       },
@@ -402,7 +402,7 @@
     },
     "hitstun_1": {
       "frame": {
-        "x": 39,
+        "x": 1,
         "y": 45,
         "w": 32,
         "h": 42
@@ -462,8 +462,8 @@
     },
     "ko_0": {
       "frame": {
-        "x": 127,
-        "y": 131,
+        "x": 1,
+        "y": 172,
         "w": 41,
         "h": 38
       },
@@ -482,7 +482,7 @@
     },
     "ko_1": {
       "frame": {
-        "x": 1,
+        "x": 43,
         "y": 172,
         "w": 44,
         "h": 28
@@ -502,7 +502,7 @@
     },
     "ko_2": {
       "frame": {
-        "x": 46,
+        "x": 88,
         "y": 172,
         "w": 42,
         "h": 20
@@ -519,6 +519,106 @@
         "w": 64,
         "h": 64
       }
+    },
+    "medium_0": {
+      "frame": {
+        "x": 146,
+        "y": 45,
+        "w": 29,
+        "h": 42
+      },
+      "rotated": false,
+      "trimmed": true,
+      "spriteSourceSize": {
+        "x": 16,
+        "y": 22,
+        "w": 29,
+        "h": 42
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 64
+      }
+    },
+    "medium_1": {
+      "frame": {
+        "x": 176,
+        "y": 45,
+        "w": 36,
+        "h": 42
+      },
+      "rotated": false,
+      "trimmed": true,
+      "spriteSourceSize": {
+        "x": 16,
+        "y": 22,
+        "w": 36,
+        "h": 42
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 64
+      }
+    },
+    "medium_2": {
+      "frame": {
+        "x": 201,
+        "y": 88,
+        "w": 29,
+        "h": 41
+      },
+      "rotated": false,
+      "trimmed": true,
+      "spriteSourceSize": {
+        "x": 18,
+        "y": 23,
+        "w": 29,
+        "h": 41
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 64
+      }
+    },
+    "dash_0": {
+      "frame": {
+        "x": 101,
+        "y": 131,
+        "w": 33,
+        "h": 38
+      },
+      "rotated": false,
+      "trimmed": true,
+      "spriteSourceSize": {
+        "x": 20,
+        "y": 26,
+        "w": 33,
+        "h": 38
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 64
+      }
+    },
+    "dash_1": {
+      "frame": {
+        "x": 135,
+        "y": 131,
+        "w": 35,
+        "h": 38
+      },
+      "rotated": false,
+      "trimmed": true,
+      "spriteSourceSize": {
+        "x": 19,
+        "y": 26,
+        "w": 35,
+        "h": 38
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 64
+      }
     }
   },
   "meta": {
@@ -526,8 +626,8 @@
     "image": "brawler.png",
     "format": "RGBA8888",
     "size": {
-      "w": 201,
-      "h": 201
+      "w": 231,
+      "h": 211
     },
     "scale": "1",
     "kind": "fighter",
@@ -609,6 +709,23 @@
         ],
         "fps": 8,
         "loop": false
+      },
+      "medium": {
+        "frames": [
+          "medium_0",
+          "medium_1",
+          "medium_2"
+        ],
+        "fps": 12,
+        "loop": false
+      },
+      "dash": {
+        "frames": [
+          "dash_0",
+          "dash_1"
+        ],
+        "fps": 15,
+        "loop": true
       }
     }
   }

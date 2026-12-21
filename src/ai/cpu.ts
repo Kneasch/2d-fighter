@@ -35,9 +35,14 @@ export function createCpu(seed = 1): (m: Match, self: 0 | 1) => InputFrame {
 
     held = 0;
     tap = 0;
-    if (foe.state === 'attack' && dist < 80 && r < 0.6) held = away; // block
-    else if (dist > 48) held = r < 0.06 ? toward | Button.Up : toward;
-    else if (r < 0.5) tap = Button.Light;
+    if (foe.state === 'attack' && dist < 80 && r < 0.6) {
+      held = away; // block, or now and then a bubble shield
+      if (r < 0.1) tap = Button.Dash;
+    } else if (dist > 48) {
+      held = r < 0.06 ? toward | Button.Up : toward;
+      if (r > 0.85) tap = Button.Dash; // dash in
+    } else if (r < 0.35) tap = Button.Light;
+    else if (r < 0.55) tap = Button.Medium;
     else if (r < 0.75) tap = Button.Heavy;
     else held = away;
 

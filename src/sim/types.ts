@@ -17,9 +17,23 @@ export interface MoveData {
   blockstun: number;
   knockback: number;
   hitbox: Box;
+  /** Whether Dash can cancel this move at any point. Defaults to true; set false to lock a move in. */
+  dashCancel?: boolean;
 }
 
-export type MoveName = 'light' | 'heavy';
+export type MoveName = 'light' | 'medium' | 'heavy';
+
+/** Forward dash: `frames` long, moving `speed` stage units per frame. Attacks and jumps can cancel it. */
+export interface DashData {
+  frames: number;
+  speed: number;
+}
+
+/** Back + Dash: the fighter stops, is invincible for `invincible` frames, then recovers for `recovery` frames. */
+export interface ShieldData {
+  invincible: number;
+  recovery: number;
+}
 
 /** Everything that defines a character. Lives in src/data/characters/*.json. */
 export interface CharacterData {
@@ -34,9 +48,20 @@ export interface CharacterData {
   gravity: number;
   maxHealth: number;
   moves: Record<MoveName, MoveData>;
+  dash: DashData;
+  shield: ShieldData;
 }
 
-export type FighterState = 'idle' | 'walk' | 'jump' | 'attack' | 'hitstun' | 'blockstun' | 'ko';
+export type FighterState =
+  | 'idle'
+  | 'walk'
+  | 'jump'
+  | 'attack'
+  | 'dash'
+  | 'shield'
+  | 'hitstun'
+  | 'blockstun'
+  | 'ko';
 
 export interface Fighter {
   /** Centre of the feet. */
@@ -58,10 +83,13 @@ export interface Fighter {
   prevInput: number;
   bufferedMove: MoveName | null;
   bufferFrames: number;
+  /** True once this jump's one air dash (or air shield) has been used; reset on landing. */
+  airDashUsed: boolean;
 }
 
 export interface CombatEvent {
-  type: 'hit' | 'block';
+  /** 'shield': the attack hit a bubble shield and was spent without effect. */
+  type: 'hit' | 'block' | 'shield';
   attacker: 0 | 1;
   x: number;
   y: number;

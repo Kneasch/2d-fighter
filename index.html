@@ -31,9 +31,12 @@
     .dpad [data-key=left]  { left: 0; top: 64px; }
     .dpad [data-key=right] { left: 128px; top: 64px; }
     .dpad [data-key=down]  { left: 64px; top: 128px; }
-    .actions { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; width: 160px; height: 120px; }
-    .actions [data-key=light] { left: 0; top: 48px; width: 72px; height: 72px; }
-    .actions [data-key=heavy] { left: 88px; top: 0; width: 72px; height: 72px; }
+    .actions { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 16px; width: 232px; height: 152px; }
+    .actions button { width: 68px; height: 68px; }
+    .actions [data-key=light]  { left: 0;     top: 84px; }
+    .actions [data-key=medium] { left: 4px;   top: 4px; }
+    .actions [data-key=heavy]  { left: 82px;  top: 0; }
+    .actions [data-key=dash]   { left: 160px; top: 40px; }
     #touch [data-key=pause] {
       right: max(16px, env(safe-area-inset-right)); top: 16px;
       width: 44px; height: 44px; font-size: 14px;
@@ -53,7 +56,9 @@
     </div>
     <div class="actions">
       <button data-key="light" aria-label="Light attack">L</button>
+      <button data-key="medium" aria-label="Medium attack">M</button>
       <button data-key="heavy" aria-label="Heavy attack">H</button>
+      <button data-key="dash" aria-label="Dash">D</button>
     </div>
     <button data-key="pause" aria-label="Pause">II</button>
   </div>

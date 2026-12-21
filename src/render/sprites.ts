@@ -51,6 +51,11 @@ export function pickFrame(f: Fighter, c: CharacterData, anims: Record<string, Sp
     }
     case 'walk':
       return timed(use('walk'));
+    case 'dash':
+      return timed(anims.dash ?? anims.walk ?? anims.idle);
+    case 'shield':
+      // Bubble is drawn by the renderer; the fighter holds a guard pose.
+      return at(anims.shield ?? anims.block ?? anims.idle, 0);
     case 'hitstun':
       return timed(use('hitstun'));
     case 'blockstun':

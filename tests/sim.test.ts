@@ -139,6 +139,138 @@ describe('combat', () => {
   });
 });
 
+describe('medium attack', () => {
+  it('hits for its own damage after its own startup', () => {
+    const m = fightAt(30);
+    const medium = brawler.moves.medium;
+    stepMatch(m, [Button.Medium, 0]);
+    run(m, medium.startup - 1);
+    expect(m.fighters[1].health).toBe(brawler.maxHealth);
+    run(m, 1);
+    expect(m.fighters[1].health).toBe(brawler.maxHealth - medium.damage);
+  });
+
+  it('picks the strongest attack when several are pressed together', () => {
+    const m = fightAt(120);
+    stepMatch(m, [Button.Light | Button.Medium, 0]);
+    expect(m.fighters[0].move).toBe('medium');
+  });
+});
+
+describe('dash', () => {
+  const { frames, speed } = brawler.dash;
+
+  it('dashes forward a short, fixed distance, then stops', () => {
+    const m = fightAt(200);
+    stepMatch(m, [Button.Dash, 0]);
+    expect(m.fighters[0].state).toBe('dash');
+    run(m, 20);
+    expect(m.fighters[0].x).toBeCloseTo(200 + frames * speed);
+    expect(m.fighters[0].state).toBe('idle');
+  });
+
+  it('only dashes forward: holding back gives a shield that stays put', () => {
+    const m = fightAt(200);
+    stepMatch(m, [Button.Dash | Button.Left, 0]);
+    expect(m.fighters[0].state).toBe('shield');
+    run(m, 5, Button.Left);
+    expect(m.fighters[0].x).toBe(200);
+  });
+
+  it('air dashes flat, once per jump', () => {
+    const m = fightAt(200);
+    run(m, 10, Button.Up);
+    const y = m.fighters[0].y;
+    stepMatch(m, [Button.Dash, 0]);
+    run(m, frames - 1);
+    expect(m.fighters[0].y).toBe(y);
+    expect(m.fighters[0].state).toBe('dash');
+    run(m, 1);
+    expect(m.fighters[0].state).toBe('jump');
+    // A second air dash is refused.
+    stepMatch(m, [Button.Dash, 0]);
+    expect(m.fighters[0].state).toBe('jump');
+    // Landing gives it back.
+    run(m, 120);
+    stepMatch(m, [Button.Dash, 0]);
+    expect(m.fighters[0].state).toBe('dash');
+  });
+
+  it('cancels into an attack', () => {
+    const m = fightAt(200);
+    stepMatch(m, [Button.Dash, 0]);
+    run(m, 2);
+    stepMatch(m, [Button.Light, 0]);
+    expect(m.fighters[0].state).toBe('attack');
+    expect(m.fighters[0].move).toBe('light');
+  });
+
+  it('cancels into a jump', () => {
+    const m = fightAt(200);
+    stepMatch(m, [Button.Dash, 0]);
+    run(m, 2);
+    stepMatch(m, [Button.Up, 0]);
+    expect(m.fighters[0].state).toBe('jump');
+    expect(m.fighters[0].vx).toBeGreaterThan(0);
+  });
+
+  it('cancels an attack', () => {
+    const m = fightAt(30);
+    stepMatch(m, [Button.Heavy, 0]);
+    run(m, brawler.moves.heavy.startup + 2);
+    expect(m.fighters[0].state).toBe('attack');
+    stepMatch(m, [Button.Dash, 0]);
+    expect(m.fighters[0].state).toBe('dash');
+  });
+
+  it('cannot cancel a move marked dashCancel: false', () => {
+    const locked = { ...brawler, moves: { ...brawler.moves, heavy: { ...brawler.moves.heavy, dashCancel: false } } };
+    const m = createMatch(locked, brawler);
+    for (let i = 0; i < INTRO_FRAMES; i++) stepMatch(m, [0, 0]);
+    stepMatch(m, [Button.Heavy, 0]);
+    run(m, 2);
+    stepMatch(m, [Button.Dash, 0]);
+    expect(m.fighters[0].state).toBe('attack');
+  });
+});
+
+describe('bubble shield', () => {
+  const { invincible, recovery } = brawler.shield;
+
+  it('spends an attack that lands during its invincible frames', () => {
+    const m = fightAt(30);
+    const light = brawler.moves.light;
+    stepMatch(m, [Button.Light, 0]);
+    run(m, light.startup - 2);
+    // Defender shields so the hit lands on its first invincible frame.
+    stepMatch(m, [0, Button.Dash | Button.Right]);
+    const events = stepMatch(m, [0, 0]);
+    expect(events.map((e) => e.type)).toEqual(['shield']);
+    run(m, light.active);
+    expect(m.fighters[1].health).toBe(brawler.maxHealth);
+  });
+
+  it('can be hit during recovery, and cannot be dashed out of', () => {
+    const m = fightAt(30);
+    stepMatch(m, [0, Button.Dash | Button.Right]);
+    run(m, invincible);
+    stepMatch(m, [0, Button.Dash]);
+    expect(m.fighters[1].state).toBe('shield');
+    stepMatch(m, [Button.Light, 0]);
+    run(m, brawler.moves.light.startup);
+    expect(m.fighters[1].health).toBeLessThan(brawler.maxHealth);
+  });
+
+  it('ends after invincible + recovery frames', () => {
+    const m = fightAt(200);
+    stepMatch(m, [Button.Dash | Button.Left, 0]);
+    run(m, invincible + recovery - 1);
+    expect(m.fighters[0].state).toBe('shield');
+    run(m, 1);
+    expect(m.fighters[0].state).toBe('idle');
+  });
+});
+
 describe('determinism', () => {
   it('produces identical state from identical inputs', () => {
     const play = () => {
