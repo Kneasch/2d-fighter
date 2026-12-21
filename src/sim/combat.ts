@@ -1,5 +1,5 @@
 import { FLOOR_Y } from './config';
-import { clampToStage, setState } from './fighter';
+import { clampToStage, isInvincible, setState } from './fighter';
 import type { Box, CharacterData, CombatEvent, Fighter, MoveData } from './types';
 
 export interface Rect {
@@ -30,8 +30,15 @@ export function activeMove(f: Fighter, data: CharacterData): MoveData | null {
   return f.stateFrame >= m.startup && f.stateFrame < m.startup + m.active ? m : null;
 }
 
-function applyHit(attacker: Fighter, defender: Fighter, move: MoveData): 'hit' | 'block' {
+function applyHit(
+  attacker: Fighter,
+  defender: Fighter,
+  defenderData: CharacterData,
+  move: MoveData,
+): CombatEvent['type'] {
   attacker.hasHit = true;
+  // A bubble shield spends the attack: no damage, no stun, no knockback.
+  if (isInvincible(defender, defenderData)) return 'shield';
   const away = attacker.facing;
   const canBlock = defender.state === 'idle' || defender.state === 'walk' || defender.state === 'blockstun';
   if (defender.blocking && canBlock && defender.y >= FLOOR_Y) {
@@ -77,7 +84,7 @@ export function resolveCombat(
     const move = hits[i];
     const box = boxes[i];
     if (!move || !box) continue;
-    const type = applyHit(fighters[i], fighters[1 - i], move);
+    const type = applyHit(fighters[i], fighters[1 - i], chars[1 - i], move);
     events.push({ type, attacker: i, x: box.x + box.w / 2, y: box.y + box.h / 2 });
   }
   return events;

@@ -41,10 +41,13 @@ export const P1_KEYS: KeyMap = {
   KeyD: Button.Right,
   KeyW: Button.Up,
   KeyS: Button.Down,
-  KeyF: Button.Light,
-  KeyG: Button.Heavy,
+  KeyN: Button.Light,
+  KeyJ: Button.Medium,
+  KeyI: Button.Heavy,
+  KeyO: Button.Dash,
 };
 
+/** Not reachable from the menu for now (2-player is hidden); no medium or dash keys yet. */
 export const P2_KEYS: KeyMap = {
   ArrowLeft: Button.Left,
   ArrowRight: Button.Right,
@@ -80,8 +83,10 @@ export const gamepad = (index: number): InputSource => () => {
   if (down(15) || x > DEADZONE) bits |= Button.Right;
   if (down(12) || y < -DEADZONE) bits |= Button.Up;
   if (down(13) || y > DEADZONE) bits |= Button.Down;
-  if (down(2) || down(0)) bits |= Button.Light; // X / A
-  if (down(3) || down(1)) bits |= Button.Heavy; // Y / B
+  if (down(2)) bits |= Button.Light; // X
+  if (down(3)) bits |= Button.Medium; // Y
+  if (down(1)) bits |= Button.Heavy; // B
+  if (down(0) || down(5)) bits |= Button.Dash; // A / RB
   return bits;
 };
 
@@ -93,7 +98,9 @@ const TOUCH_BUTTONS: Record<string, number> = {
   up: Button.Up,
   down: Button.Down,
   light: Button.Light,
+  medium: Button.Medium,
   heavy: Button.Heavy,
+  dash: Button.Dash,
 };
 
 let touchBits = 0;

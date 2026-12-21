@@ -38,4 +38,22 @@ describe('pickFrame', () => {
     f.state = 'walk';
     expect(pickFrame(f, c, anims)).toBe('idle_0');
   });
+
+  it('plays dash, and holds a guard pose while shielding', () => {
+    const f = createFighter(c, 100, 1);
+    const full = {
+      ...anims,
+      dash: { frames: ['dash_0', 'dash_1'], fps: 15, loop: true },
+      block: { frames: ['block_0', 'block_1'], fps: 8, loop: true },
+    };
+    f.state = 'dash';
+    f.stateFrame = 4; // 1 frame at 15 fps
+    expect(pickFrame(f, c, full)).toBe('dash_1');
+    f.state = 'shield';
+    f.stateFrame = 9;
+    expect(pickFrame(f, c, full)).toBe('block_0');
+    // Without a dash animation, walk (or idle) stands in.
+    f.state = 'dash';
+    expect(pickFrame(f, c, anims)).toBe('idle_0');
+  });
 });

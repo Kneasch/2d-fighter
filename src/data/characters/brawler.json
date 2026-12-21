@@ -14,10 +14,17 @@
       "damage": 6, "hitstun": 14, "blockstun": 8, "knockback": 2.5,
       "hitbox": { "x": 10, "y": -26, "w": 13, "h": 10 }
     },
+    "medium": {
+      "startup": 7, "active": 3, "recovery": 12,
+      "damage": 10, "hitstun": 18, "blockstun": 10, "knockback": 3.5,
+      "hitbox": { "x": 9, "y": -22, "w": 15, "h": 10 }
+    },
     "heavy": {
       "startup": 10, "active": 4, "recovery": 18,
       "damage": 14, "hitstun": 22, "blockstun": 12, "knockback": 5,
       "hitbox": { "x": 8, "y": -28, "w": 14, "h": 14 }
     }
-  }
+  },
+  "dash": { "frames": 8, "speed": 4.5 },
+  "shield": { "invincible": 2, "recovery": 8 }
 }

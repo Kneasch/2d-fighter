@@ -13,13 +13,13 @@ export class TitleScene extends Phaser.Scene {
     const cx = VIEW_WIDTH / 2;
     this.add.text(cx, VIEW_HEIGHT * 0.25, '2D FIGHTER', textStyle(36)).setOrigin(0.5);
 
-    this.option(cx, VIEW_HEIGHT * 0.5, '1 PLAYER  (vs CPU)', 'cpu');
-    this.option(cx, VIEW_HEIGHT * 0.63, '2 PLAYERS', 'versus');
+    // 2-player ('versus') is hidden for now; FightScene still supports it.
+    this.option(cx, VIEW_HEIGHT * 0.55, '1 PLAYER  (vs CPU)', 'cpu');
 
     const help =
-      'P1: A/D move, W jump, F light, G heavy\n' +
-      'P2: arrows move, K light, L heavy\n' +
-      'Hold away from your opponent to block.  Esc pauses.  B shows hitboxes.';
+      'A/D move, W jump.  N light, J medium, I heavy, O dash.\n' +
+      'Hold away from your opponent to block; back + dash for a bubble shield.\n' +
+      'Esc pauses.  B shows hitboxes.';
     this.add.text(cx, VIEW_HEIGHT * 0.85, help, { ...textStyle(9), align: 'center', color: '#9aa' }).setOrigin(0.5);
   }
 
@@ -32,8 +32,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   update(): void {
-    if (isKeyDown('Digit1') || isKeyDown('Numpad1')) this.start('cpu');
-    else if (isKeyDown('Digit2') || isKeyDown('Numpad2')) this.start('versus');
+    if (isKeyDown('Digit1') || isKeyDown('Numpad1'))this.start('cpu');
   }
 
   private start(mode: GameMode): void {

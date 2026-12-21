@@ -13,6 +13,7 @@ import {
   type InputSource,
 } from '../input/sources';
 import { activeMove, hitboxRect, hurtbox, type Rect } from '../sim/combat';
+import { isInvincible } from '../sim/fighter';
 import { FLOOR_Y, ROUNDS_TO_WIN, STAGE_HEIGHT, STAGE_WIDTH, TICK_RATE } from '../sim/config';
 import { Button } from '../sim/input';
 import { createMatch, stepMatch, type Match } from '../sim/match';
@@ -119,9 +120,9 @@ export class FightScene extends Phaser.Scene {
     // Keyboard controls, top right. Touch devices have on-screen buttons (and a pause button) there instead.
     if (!window.matchMedia('(pointer: coarse)').matches) {
       const lines = [
-        `${data.mode === 'versus' ? 'P1  ' : ''}WASD move   F light   G heavy`,
+        `${data.mode === 'versus' ? 'P1  ' : ''}WASD move   N light   J medium   I heavy   O dash`,
         ...(data.mode === 'versus' ? ['P2  Arrows move   K light   L heavy'] : []),
-        'Hold back to block   Esc pause   B boxes',
+        'Hold back to block   Back + O shield   Esc pause   B boxes',
       ];
       const style = { ...textStyle(6), align: 'right', color: '#9aa4b8' };
       hud.push(this.add.text(right, 40 * SCALE, lines.join('\n'), style).setOrigin(1, 0).setLineSpacing(SCALE));
@@ -187,7 +188,7 @@ export class FightScene extends Phaser.Scene {
 
     // After the match, wait half a second, then any attack / Enter / tap returns to the title.
     if (this.match.phase === 'over' && ++this.overFrames > 30) {
-      const attack = this.sources[0]() & (Button.Light | Button.Heavy);
+      const attack = this.sources[0]() & (Button.Light | Button.Medium | Button.Heavy);
       if (attack || isKeyDown('Enter') || this.input.activePointer.isDown) this.scene.start('title');
     }
   }
@@ -195,7 +196,7 @@ export class FightScene extends Phaser.Scene {
   /** Hook for effects and sound: called with every hit and block. */
   private onEvents(events: CombatEvent[]): void {
     for (const e of events) {
-      this.sparks.push({ x: e.x, y: e.y, life: 10, block: e.type === 'block' });
+      this.sparks.push({ x: e.x, y: e.y, life: 10, block: e.type !== 'hit' });
       if (e.type === 'hit') this.cameras.main.shake(80, 0.004);
     }
   }
@@ -243,6 +244,18 @@ export class FightScene extends Phaser.Scene {
         }
         if (move) this.rect(hitboxRect(f, move.hitbox), 0xffffff, 0.9);
         else if (f.state === 'attack' && f.move) this.rect(hitboxRect(f, c.moves[f.move].hitbox), 0xffffff, 0.25);
+      }
+
+      // Bubble shield: solid while invincible, then fading through the recovery.
+      if (f.state === 'shield') {
+        const { invincible, recovery } = c.shield;
+        const alpha = isInvincible(f, c) ? 0.55 : 0.4 * (1 - (f.stateFrame - invincible) / Math.max(1, recovery));
+        const r = c.height * 0.65;
+        const cy = (f.y - c.height / 2) * SCALE;
+        g.fillStyle(0x88ccff, alpha * 0.5);
+        g.fillCircle(f.x * SCALE, cy, r * SCALE);
+        g.lineStyle(SCALE, 0xcfeaff, alpha * 1.6);
+        g.strokeCircle(f.x * SCALE, cy, r * SCALE);
       }
 
       if (this.showBoxes) {
